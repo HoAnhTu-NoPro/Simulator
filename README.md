@@ -13,7 +13,7 @@ Khi PLC đưa drive lên OP, trục tự chuyển về điều khiển bởi PLC
 
 ## Cài đặt
 
-1. Tải `AxisSim-Setup-0.9.0.exe` trong mục Releases của kho này rồi mở lên. Bộ cài không cần quyền admin, chép vào `%LOCALAPPDATA%\Programs\AxisSim`.
+1. Tải [`AxisSim-Setup-0.9.0.exe`](https://github.com/HoAnhTu-NoPro/Simulator/raw/main/bo-cai/AxisSim-Setup-0.9.0.exe) (thư mục `bo-cai` của kho này) rồi mở lên. Bộ cài không cần quyền admin, chép vào `%LOCALAPPDATA%\Programs\AxisSim`.
 2. Cập nhật: đóng AxisSim rồi chạy bộ cài bản mới. File cài đặt `axissim.json` được giữ nguyên.
 3. Muốn nối với CODESYS thì cần thêm [Npcap](https://npcap.com). Bộ cài sẽ nhắc nếu máy chưa có.
 

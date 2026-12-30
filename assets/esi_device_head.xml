@@ -1,0 +1,23 @@
+      <Device Physics="YY">
+        <Type ProductCode="#x{PRODUCT}" RevisionNo="#x{REVISION}">{TYPE}</Type>
+        <Name LcId="1033">{NAME}</Name>
+        <Info>
+          <StateMachine>
+            <Timeout>
+              <PreopTimeout>5000</PreopTimeout>
+              <SafeopOpTimeout>10000</SafeopOpTimeout>
+              <BackToInitTimeout>5000</BackToInitTimeout>
+              <BackToSafeopTimeout>1000</BackToSafeopTimeout>
+            </Timeout>
+          </StateMachine>
+          <Mailbox>
+            <Timeout>
+              <RequestTimeout>500</RequestTimeout>
+              <ResponseTimeout>5000</ResponseTimeout>
+            </Timeout>
+          </Mailbox>
+        </Info>
+        <GroupType>SimDrives</GroupType>
+{PROFILE}        <Fmmu>Outputs</Fmmu>
+        <Fmmu>Inputs</Fmmu>
+        <Fmmu>MBoxState</Fmmu>

@@ -1,0 +1,4 @@
+target/
+dist/
+axissim.json*
+axissim.lock

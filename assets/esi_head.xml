@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<EtherCATInfo xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="EtherCATInfo.xsd" Version="1.6">
+  <Vendor>
+    <Id>#x0E000402</Id>
+    <Name>AxisSim (simulation only)</Name>
+  </Vendor>
+  <Descriptions>
+    <Groups>
+      <Group SortOrder="0">
+        <Type>SimDrives</Type>
+        <Name LcId="1033">Simulated servo drives</Name>
+      </Group>
+    </Groups>
+    <Devices>

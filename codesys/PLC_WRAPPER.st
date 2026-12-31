@@ -3,7 +3,7 @@
 PROGRAM PLC_WRAPPER
 VAR
     fbMay       : FB_Wrapper;
-    fbTrucDay, fbTrucHai, fbTrucBa : FB_TrucTay;
+    fbTrucBan, fbTrucMang, fbTrucEp : FB_TrucTay;
     stLenh      : ARRAY[1..3] OF ST_LenhTay;        (* lệnh thật sự tới ba trục *)
     fTocDo, fGiaToc : ARRAY[1..3] OF LREAL;         (* tốc độ và gia tốc của lệnh đó *)
     fDaGui      : ARRAY[1..3] OF LREAL;             (* đích đã ra lệnh *)
@@ -26,20 +26,22 @@ END_IF
 (* Trạng thái ba trục *)
 fbMay.fDt := TIME_TO_LREAL(tNay - tTruoc) / 1000;
 tTruoc := tNay;
-fbMay.fViTri[1] := Truc_Day.fActPosition;
-fbMay.fViTri[2] := Truc_Hai.fActPosition;
-fbMay.fViTri[3] := Truc_Ba.fActPosition;
-fbMay.bDangChay[1] := ABS(Truc_Day.fActVelocity) > 0.5;
-fbMay.bDangChay[2] := ABS(Truc_Hai.fActVelocity) > 0.5;
-fbMay.bDangChay[3] := ABS(Truc_Ba.fActVelocity) > 0.5;
-fbMay.bSanSang[1] := GVL_Wrapper.stTrangThaiDay.bPowered AND NOT GVL_Wrapper.stTrangThaiDay.bError;
-fbMay.bSanSang[2] := GVL_Wrapper.stTrangThaiHai.bPowered AND NOT GVL_Wrapper.stTrangThaiHai.bError;
-fbMay.bSanSang[3] := GVL_Wrapper.stTrangThaiBa.bPowered AND NOT GVL_Wrapper.stTrangThaiBa.bError;
+fbMay.fViTri[1] := Truc_Ban.fActPosition;
+fbMay.fViTri[2] := Truc_Mang.fActPosition;
+fbMay.fViTri[3] := Truc_Ep.fActPosition;
+fbMay.bDangChay[1] := ABS(Truc_Ban.fActVelocity) > 0.5;
+fbMay.bDangChay[2] := ABS(Truc_Mang.fActVelocity) > 0.5;
+fbMay.bDangChay[3] := ABS(Truc_Ep.fActVelocity) > 0.5;
+fbMay.bSanSang[1] := GVL_Wrapper.stTrangThaiBan.bPowered AND NOT GVL_Wrapper.stTrangThaiBan.bError;
+fbMay.bSanSang[2] := GVL_Wrapper.stTrangThaiMang.bPowered AND NOT GVL_Wrapper.stTrangThaiMang.bError;
+fbMay.bSanSang[3] := GVL_Wrapper.stTrangThaiEp.bPowered AND NOT GVL_Wrapper.stTrangThaiEp.bError;
 
 (* Module mất kết nối thì máy dừng ngay với lỗi 4. Khi cáp nối lại, master tự đưa slave về OP;
    máy chỉ chạy lại sau nút Xóa lỗi và Chạy. *)
 EtherCAT_Master_SoftMotion.AutoSetOperational := TRUE;
-fbMay.bIoOk := IO_Bang.wState = ETC_SLAVE_STATE.ETC_SLAVE_OPERATIONAL;
+fbMay.bIoOk := IO_BangTai.wState = ETC_SLAVE_STATE.ETC_SLAVE_OPERATIONAL
+    AND IO_BanXoay.wState = ETC_SLAVE_STATE.ETC_SLAVE_OPERATIONAL
+    AND IO_CotMang.wState = ETC_SLAVE_STATE.ETC_SLAVE_OPERATIONAL;
 
 fbMay(stVao := GVL_Wrapper.stVao, stCongThuc := GVL_Wrapper.stCongThuc,
       stRa => GVL_Wrapper.stRa, stTrangThai => GVL_Wrapper.stTrangThai);
@@ -89,21 +91,21 @@ FOR i := 1 TO 3 DO
         END_IF
     ELSE
         CASE i OF
-            1: stLenh[1] := GVL_Wrapper.stLenhDay;
-            2: stLenh[2] := GVL_Wrapper.stLenhHai;
-            3: stLenh[3] := GVL_Wrapper.stLenhBa;
+            1: stLenh[1] := GVL_Wrapper.stLenhBan;
+            2: stLenh[2] := GVL_Wrapper.stLenhMang;
+            3: stLenh[3] := GVL_Wrapper.stLenhEp;
         END_CASE
         stLenh[i].bReset := stLenh[i].bReset OR GVL_Wrapper.stVao.bReset;
     END_IF
     stLenh[i].bPower := TRUE;
 END_FOR
-stLenh[1].fLowerLimit := GVL_Wrapper.stLenhDay.fLowerLimit;
-stLenh[1].fUpperLimit := GVL_Wrapper.stLenhDay.fUpperLimit;
-stLenh[2].fLowerLimit := GVL_Wrapper.stLenhHai.fLowerLimit;
-stLenh[2].fUpperLimit := GVL_Wrapper.stLenhHai.fUpperLimit;
-stLenh[3].fLowerLimit := GVL_Wrapper.stLenhBa.fLowerLimit;
-stLenh[3].fUpperLimit := GVL_Wrapper.stLenhBa.fUpperLimit;
+stLenh[1].fLowerLimit := GVL_Wrapper.stLenhBan.fLowerLimit;
+stLenh[1].fUpperLimit := GVL_Wrapper.stLenhBan.fUpperLimit;
+stLenh[2].fLowerLimit := GVL_Wrapper.stLenhMang.fLowerLimit;
+stLenh[2].fUpperLimit := GVL_Wrapper.stLenhMang.fUpperLimit;
+stLenh[3].fLowerLimit := GVL_Wrapper.stLenhEp.fLowerLimit;
+stLenh[3].fUpperLimit := GVL_Wrapper.stLenhEp.fUpperLimit;
 
-fbTrucDay(Axis := Truc_Day, stLenh := stLenh[1], stTrangThai => GVL_Wrapper.stTrangThaiDay);
-fbTrucHai(Axis := Truc_Hai, stLenh := stLenh[2], stTrangThai => GVL_Wrapper.stTrangThaiHai);
-fbTrucBa(Axis := Truc_Ba, stLenh := stLenh[3], stTrangThai => GVL_Wrapper.stTrangThaiBa);
+fbTrucBan(Axis := Truc_Ban, stLenh := stLenh[1], stTrangThai => GVL_Wrapper.stTrangThaiBan);
+fbTrucMang(Axis := Truc_Mang, stLenh := stLenh[2], stTrangThai => GVL_Wrapper.stTrangThaiMang);
+fbTrucEp(Axis := Truc_Ep, stLenh := stLenh[3], stTrangThai => GVL_Wrapper.stTrangThaiEp);

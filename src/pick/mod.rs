@@ -282,12 +282,13 @@ impl Plant for Machine {
     type Recipe = Recipe;
     type Program = Auto;
     type Status = Status;
-    const KIND: &'static sii::Kind = &sii::PICK;
-    const LAMPS: [u8; 2] = [Out::LampGreen as u8, Out::LampRed as u8];
-    fn create() -> Machine {
-        Machine::new()
+    fn kind(&self) -> &'static sii::Kind {
+        &sii::PICK
     }
-    fn program() -> Auto {
+    fn lamps(&self) -> [u8; 2] {
+        [Out::LampGreen as u8, Out::LampRed as u8]
+    }
+    fn program(&self) -> Auto {
         Auto::new()
     }
     fn advance(&mut self, dt: f64, out: Bits, axes: [f64; 3], recipe: &Recipe) {
@@ -299,7 +300,7 @@ impl Plant for Machine {
     fn emptied(&mut self) {
         self.tell_emptied();
     }
-    fn entries(r: &Recipe) -> Vec<f64> {
+    fn entries(&self, r: &Recipe) -> Vec<f64> {
         let ([px, py], [ax, ay, az], [bx, by, bz], [rx, ry]) = (r.pitch, r.pick, r.place, r.reject);
         vec![
             r.columns as f64, r.rows as f64, px, py, ax, ay, az, bx, by, bz, rx, ry, r.safe_z, r.vacuum_time, r.xy_vel, r.xy_acc, r.z_vel, r.z_acc,
@@ -308,10 +309,10 @@ impl Plant for Machine {
     fn cycle(p: &mut Auto, dt: f64, inp: Bits, axes: [Axis; 3], recipe: &Recipe) -> (Bits, [Option<Goal>; 3]) {
         p.step(dt, inp, axes, recipe)
     }
-    fn status(p: &Auto) -> Status {
+    fn status(&self, p: &Auto) -> Status {
         p.status
     }
-    fn report(v: &dyn Fn(u8) -> u16) -> Status {
+    fn report(&self, v: &dyn Fn(u8) -> u16) -> Status {
         Status { running: v(1) != 0, error: v(2), step: [v(3), v(4)], placed: v(5), good: v(6), rejected: v(7), trays: v(8) }
     }
 }

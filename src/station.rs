@@ -75,11 +75,10 @@ pub trait Plant: Sized {
     type Program;
     type Status;
     /// The panel. Its first output mapping holds the lamps and the reports.
-    const KIND: &'static sii::Kind;
+    fn kind(&self) -> &'static sii::Kind;
     /// Numbers of the outputs that are on the panel itself.
-    const LAMPS: [u8; 2];
-    fn create() -> Self;
-    fn program() -> Self::Program;
+    fn lamps(&self) -> [u8; 2];
+    fn program(&self) -> Self::Program;
     /// Moves on by `dt` seconds.
     fn advance(&mut self, dt: f64, out: Bits, axes: [f64; 3], recipe: &Self::Recipe);
     /// Every sensor. The three buttons are left FALSE.
@@ -87,12 +86,12 @@ pub trait Plant: Sized {
     /// Reports the machine as emptied, for a program that did not see it happen.
     fn emptied(&mut self);
     /// What the PLC gets of the recipe, in the order of 0x2001.
-    fn entries(recipe: &Self::Recipe) -> Vec<f64>;
+    fn entries(&self, recipe: &Self::Recipe) -> Vec<f64>;
     /// One cycle of the built-in program: the outputs, and where the axes should go.
     fn cycle(p: &mut Self::Program, dt: f64, inp: Bits, axes: [Axis; 3], recipe: &Self::Recipe) -> (Bits, [Option<Goal>; 3]);
-    fn status(p: &Self::Program) -> Self::Status;
+    fn status(&self, p: &Self::Program) -> Self::Status;
     /// The same out of the reports of the PLC, by their subindex in 0x2011.
-    fn report(v: &dyn Fn(u8) -> u16) -> Self::Status;
+    fn report(&self, v: &dyn Fn(u8) -> u16) -> Self::Status;
 }
 
 /// Who sets the outputs.
@@ -130,13 +129,13 @@ pub struct Station<P: Plant> {
 }
 
 impl<P: Plant> Station<P> {
-    pub fn new(recipe: P::Recipe) -> Station<P> {
+    pub fn new(machine: P, recipe: P::Recipe) -> Station<P> {
         let mut s = Station {
-            od: common_objects(P::KIND, 0),
+            od: common_objects(machine.kind(), 0),
             t: 0.0,
             buttons: Buttons::default(),
-            machine: P::create(),
-            auto: P::program(),
+            auto: machine.program(),
+            machine,
             recipe: recipe.clone(),
             auto_mode: true,
             plc: false,
@@ -163,7 +162,7 @@ impl<P: Plant> Station<P> {
     pub fn set_auto(&mut self, on: bool) {
         if on != self.auto_mode {
             self.auto_mode = on;
-            self.auto = P::program();
+            self.auto = self.machine.program();
             if self.source() != Source::Plc {
                 self.out = Bits::default();
             }
@@ -213,14 +212,14 @@ impl<P: Plant> Station<P> {
     /// Steps and counters of the program that runs the machine.
     pub fn status(&self) -> P::Status {
         if self.source() != Source::Plc {
-            return P::status(&self.auto);
+            return self.machine.status(&self.auto);
         }
-        P::report(&|sub| self.od.val(0x2011, sub) as u16)
+        self.machine.report(&|sub| self.od.val(0x2011, sub) as u16)
     }
 
     pub fn set_recipe(&mut self, r: &P::Recipe) {
         self.recipe = r.clone();
-        set_entries(&mut self.od, &P::entries(r));
+        set_entries(&mut self.od, &self.machine.entries(r));
     }
 
     /// Runs the machine, and the program if there is no PLC, up to the time `t`.
@@ -237,7 +236,7 @@ impl<P: Plant> Station<P> {
             match self.source() {
                 Source::Plc => {
                     self.out = self.remote;
-                    for o in P::LAMPS {
+                    for o in self.machine.lamps() {
                         self.out.set(o, self.od.val(0x2010, o) != 0);
                     }
                 }
@@ -288,18 +287,18 @@ impl<P: Plant> Station<P> {
 
     fn forget_plc(&mut self) {
         self.buttons = Buttons::default();
-        for e in P::KIND.rx.iter().flat_map(|p| p.3) {
+        for e in self.machine.kind().rx.iter().flat_map(|p| p.3) {
             self.od.set(e.key(), 0);
         }
         self.out = Bits::default();
         self.goals = [None; 3];
-        self.auto = P::program();
+        self.auto = self.machine.program();
     }
 }
 
 impl<P: Plant> Device for Station<P> {
     fn kind(&self) -> &'static sii::Kind {
-        P::KIND
+        self.machine.kind()
     }
     fn od(&self) -> &Od {
         &self.od
@@ -341,7 +340,7 @@ mod tests {
     #[test]
     fn a_plc_learns_that_the_machine_was_emptied_behind_its_back() {
         for emptied in [true, false] {
-            let mut s = Station::<Machine>::new(Recipe::default());
+            let mut s = Station::new(Machine::new(), Recipe::default());
             let mut t = 0.0;
             let mut run = |s: &mut Station<Machine>| {
                 t += 0.2;

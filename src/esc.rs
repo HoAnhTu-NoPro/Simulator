@@ -1,6 +1,7 @@
 //! EtherCAT slave controllers in a chain, as seen from one network port.
 
 use crate::arm::{Arm, Move};
+use crate::cell::{self, Cell};
 use crate::config::{AxisConfig, Function, Setup};
 use crate::device::Device;
 use crate::drive::Drive;
@@ -74,6 +75,8 @@ pub struct Bus {
     pub pallet: Option<Slave<Station<pallet::Machine>>>,
     /// The same for the pick and place machine.
     pub pick: Option<Slave<Station<pick::Machine>>>,
+    /// The same for a machine of `cell::SPECS`.
+    pub cell: Option<Slave<Station<Cell>>>,
     /// The I/O modules of either machine, behind its panel.
     pub remotes: Vec<Slave<Remote>>,
     /// Slaves that can be reached before the simulated cable break.
@@ -95,6 +98,7 @@ impl Bus {
             group: group.map(|g| Slave::new(Group::new(g))),
             pallet: None,
             pick: None,
+            cell: None,
             remotes: Vec::new(),
             online: axes.len() + group.is_some() as usize,
             start: Instant::now(),
@@ -113,14 +117,19 @@ impl Bus {
         let mut b = Bus::new(&s.axes, f.group(s).as_deref());
         match f {
             Function::Pallet => {
-                b.pallet = Some(Slave::new(Station::new(s.pallet.clone().unwrap_or_default())));
+                b.pallet = Some(Slave::new(Station::new(pallet::Machine::new(), s.pallet.clone().unwrap_or_default())));
                 b.remotes = pallet::MODULES.iter().map(|m| Slave::new(Remote::new(m))).collect();
             }
             Function::Pick => {
-                b.pick = Some(Slave::new(Station::new(s.pick.clone().unwrap_or_default())));
+                b.pick = Some(Slave::new(Station::new(pick::Machine::new(), s.pick.clone().unwrap_or_default())));
                 b.remotes = pick::MODULES.iter().map(|m| Slave::new(Remote::new(m))).collect();
             }
-            _ => return b,
+            _ => {
+                let Some(spec) = cell::spec(f) else { return b };
+                let recipe = s.cell.clone().unwrap_or_default().recipe(spec);
+                b.cell = Some(Slave::new(Station::new(Cell::new(spec), recipe)));
+                b.remotes = spec.modules.iter().map(|m| Slave::new(Remote::new(m))).collect();
+            }
         }
         b.online = b.len();
         b.rechain();
@@ -143,7 +152,7 @@ impl Bus {
 
     /// Number of slaves in the chain.
     pub fn len(&self) -> usize {
-        self.slaves.len() + self.group.is_some() as usize + self.pallet.is_some() as usize + self.pick.is_some() as usize + self.remotes.len()
+        self.slaves.len() + self.group.is_some() as usize + self.pallet.is_some() as usize + self.pick.is_some() as usize + self.cell.is_some() as usize + self.remotes.len()
     }
 
     pub fn add_axis(&mut self, a: &AxisConfig) {
@@ -221,6 +230,9 @@ impl Bus {
         if let Some(p) = &mut self.pick {
             p.link(n, online);
         }
+        if let Some(p) = &mut self.cell {
+            p.link(n, online);
+        }
         self.remotes.iter_mut().enumerate().for_each(|(i, s)| s.link(n + 1 + i, online));
     }
 
@@ -237,9 +249,9 @@ impl Bus {
         // The slaves reach OP one after the other. In a machine of several axes the
         // ones that still wait must not go on without the others.
         let drives = self.slaves.iter().map(|s| s.state);
-        let others = self.group.iter().map(|s| s.state).chain(self.pallet.iter().map(|s| s.state)).chain(self.pick.iter().map(|s| s.state)).chain(self.remotes.iter().map(|s| s.state));
+        let others = self.group.iter().map(|s| s.state).chain(self.pallet.iter().map(|s| s.state)).chain(self.pick.iter().map(|s| s.state)).chain(self.cell.iter().map(|s| s.state)).chain(self.remotes.iter().map(|s| s.state));
         let plc = drives.chain(others).any(|s| s == AL_OP);
-        if plc && !self.plc && (self.group.is_some() || self.pallet.is_some() || self.pick.is_some()) {
+        if plc && !self.plc && (self.group.is_some() || self.pallet.is_some() || self.pick.is_some() || self.cell.is_some()) {
             self.slaves.iter_mut().for_each(|s| s.device.manual_stop());
         }
         self.plc = plc;
@@ -254,6 +266,9 @@ impl Bus {
             run_machine(p, &mut self.remotes, &mut self.slaves, plc, t);
         }
         if let Some(p) = &mut self.pick {
+            run_machine(p, &mut self.remotes, &mut self.slaves, plc, t);
+        }
+        if let Some(p) = &mut self.cell {
             run_machine(p, &mut self.remotes, &mut self.slaves, plc, t);
         }
         for s in &mut self.slaves {
@@ -344,6 +359,9 @@ impl Bus {
             wkc += p.datagram(h, data, t);
         }
         if let Some(p) = self.pick.as_mut().filter(|_| self.online > axes) {
+            wkc += p.datagram(h, data, t);
+        }
+        if let Some(p) = self.cell.as_mut().filter(|_| self.online > axes) {
             wkc += p.datagram(h, data, t);
         }
         let reached = self.online.saturating_sub(self.slaves.len() + 1).min(self.remotes.len());
@@ -1268,7 +1286,7 @@ pub mod tests {
         }
         /// The commands of the window as the PLC reads them.
         fn pressed(&self) -> i64 {
-            let most = if ["AXISSIM-PAL", "AXISSIM-PNP"].contains(&self.device.kind().name) { 3 } else { 8 };
+            let most = if ["AXISSIM-PAL", "AXISSIM-PNP"].contains(&self.device.kind().name) || cell::SPECS.iter().any(|s| s.slave == self.device.kind().name) { 3 } else { 8 };
             (1..=most).map(|i| self.device.live(key(0x2000, i)).unwrap_or(0)).sum()
         }
         fn outputs_size(&self) -> usize {
@@ -1281,6 +1299,9 @@ pub mod tests {
         let n = b.slaves.len();
         if i < n {
             return &mut b.slaves[i];
+        }
+        if i == n && b.cell.is_some() {
+            return b.cell.as_mut().unwrap();
         }
         match (&mut b.group, &mut b.pallet, &mut b.pick) {
             (Some(g), ..) if i == n => g,
@@ -1359,7 +1380,7 @@ pub mod tests {
 
     /// State of the operator panel, and who runs the machine behind it.
     fn machine(b: &Bus) -> Option<(u8, Source)> {
-        b.pallet.as_ref().map(|p| (p.state, p.device.source())).or(b.pick.as_ref().map(|p| (p.state, p.device.source())))
+        b.pallet.as_ref().map(|p| (p.state, p.device.source())).or(b.pick.as_ref().map(|p| (p.state, p.device.source()))).or(b.cell.as_ref().map(|p| (p.state, p.device.source())))
     }
 
     /// Without a PLC, no machine starts by itself.
@@ -1367,14 +1388,14 @@ pub mod tests {
         machine(b).is_none_or(|m| m.1 == Source::Manual)
     }
 
-    const FUNCTIONS: [Function; 6] = [Function::Single, Function::Pair, Function::Robot, Function::Arm, Function::Pallet, Function::Pick];
+    const FUNCTIONS: [Function; 11] = Function::ALL;
 
     fn open(f: Function) -> Bus {
         let mut setup = crate::config::Config::default().setup(f).clone();
         while f == Function::Single && setup.axes.len() < 3 {
             setup.push(AxisConfig::default());
         }
-        for a in setup.axes.iter_mut().filter(|a| !a.rotary && !matches!(f, Function::Pallet | Function::Pick)) {
+        for a in setup.axes.iter_mut().filter(|a| !a.rotary && !f.is_machine()) {
             a.start_position_mm = 100.0;
         }
         Bus::open(f, &setup)
@@ -1396,6 +1417,20 @@ pub mod tests {
                 }
             }
             panic!("the built-in program does not move the head");
+        }
+        if let Some(p) = &mut b.cell {
+            p.device.set_auto(true);
+            plc.silence(b, 0.1);
+            b.cell.as_mut().unwrap().device.click(In::Reset);
+            plc.silence(b, 0.3);
+            b.cell.as_mut().unwrap().device.click(In::Start);
+            for _ in 0..600 {
+                plc.silence(b, 0.1);
+                if b.slaves.iter().any(|s| s.device.vel.abs() > 20.0) {
+                    return;
+                }
+            }
+            panic!("the built-in program does not move any axis");
         }
         if let Some(p) = &mut b.pallet {
             p.device.set_auto(true);
@@ -1581,7 +1616,7 @@ pub mod tests {
     /// program, and without a Stop button in the window.
     #[test]
     fn the_whole_machine_stops_when_the_plc_takes_the_first_slave() {
-        for f in [Function::Pair, Function::Robot, Function::Arm, Function::Pallet, Function::Pick] {
+        for f in FUNCTIONS.into_iter().skip(1) {
             for first in 0..open(f).len() {
                 let (mut b, mut plc) = (open(f), Plc::new());
                 move_by_hand(&mut b, &mut plc);
@@ -1591,7 +1626,7 @@ pub mod tests {
                 let others: Vec<_> = b.slaves.iter().filter(|s| s.state != AL_OP).collect();
                 assert!(others.iter().all(|s| s.device.vel.abs() < 0.01), "{f:?}: slave {first} is in OP, and the others move on");
             }
-            if matches!(f, Function::Pallet | Function::Pick) {
+            if f.is_machine() {
                 continue;
             }
             // The same for a search of the home switch on every axis.
@@ -1668,6 +1703,9 @@ pub mod tests {
                     p.device.click(In::Start);
                 }
                 if let Some(p) = &mut b.pick {
+                    p.device.click(In::Start);
+                }
+                if let Some(p) = &mut b.cell {
                     p.device.click(In::Start);
                 }
                 for i in 0..b.len() {

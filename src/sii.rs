@@ -20,6 +20,15 @@ pub struct Kind {
     pub tx: &'static [Pdo],
 }
 
+impl Kind {
+    /// The operator panel of a machine that a table describes.
+    pub fn panel(product: u32, name: &'static str, title: &'static str, rx: &'static [PdoEntry], tx: &'static [PdoEntry]) -> Kind {
+        let rx = Box::leak(Box::new([(0x1600, 2, "Machine outputs", rx)]));
+        let tx = Box::leak(Box::new([(0x1A00, 3, "Machine inputs", tx)]));
+        Kind { product, revision: 0x0001_0000, name, title, drive: false, rx, tx }
+    }
+}
+
 pub const DRIVE: Kind = Kind {
     product: 0x0004_0201,
     revision: 0x0002_0000,
@@ -119,6 +128,14 @@ const fn sub(index: u16, sub: u8, bits: u8, name: &'static str, typ: u8) -> PdoE
 }
 
 impl PdoEntry {
+    /// A bit, a number of 16 bits or a REAL.
+    pub fn new(index: u16, sub: u8, name: &'static str, typ: u8) -> PdoEntry {
+        PdoEntry { index, sub, bits: [32, 1][(typ == BOOL) as usize] >> (typ == UINT) as u8, name, typ }
+    }
+    pub fn gap(bits: u8) -> PdoEntry {
+        e(0, bits, "", 0)
+    }
+
     pub fn code(&self) -> u32 {
         (self.index as u32) << 16 | (self.sub as u32) << 8 | self.bits as u32
     }
@@ -141,13 +158,13 @@ impl PdoEntry {
     }
 }
 
-const BOOL: u8 = 1;
+pub const BOOL: u8 = 1;
 const SINT: u8 = 2;
 const INT: u8 = 3;
 const DINT: u8 = 4;
-const UINT: u8 = 6;
+pub const UINT: u8 = 6;
 const UDINT: u8 = 7;
-const REAL: u8 = 8;
+pub const REAL: u8 = 8;
 
 pub const RX_PDO: &[PdoEntry] = &[
     e(0x6040, 16, "Controlword", UINT),
@@ -510,14 +527,18 @@ pub fn image(kind: &Kind, serial: u32) -> Vec<u8> {
         b.extend((d.len() as u16 / 2).to_le_bytes());
         b.extend(d);
     }
-    debug_assert!(b.len() <= 2048);
+    assert!(b.len() <= 2048, "{}: {} bytes do not fit into the EEPROM", kind.name, b.len());
     b.resize(2048, 0xFF);
     b
 }
 
+fn devices() -> impl Iterator<Item = &'static Kind> {
+    [&DRIVE, &PAIR, &ROBOT, &ARM, &PALLET, &IO, &PICK].into_iter().chain(crate::cell::SPECS.map(crate::cell::kind))
+}
+
 /// The device descriptions (ESI) for CODESYS.
 pub fn esi() -> String {
-    let devices = [&DRIVE, &PAIR, &ROBOT, &ARM, &PALLET, &IO, &PICK].map(device_esi).concat();
+    let devices: String = devices().map(device_esi).collect();
     [include_str!("../assets/esi_head.xml"), &devices, include_str!("../assets/esi_tail.xml")].concat()
 }
 
@@ -571,7 +592,7 @@ mod tests {
     fn esi_describes_every_device() {
         let esi = esi();
         assert!(esi.contains(&format!("<Id>#x{VENDOR_ID:08X}</Id>")));
-        for k in [&DRIVE, &PAIR, &ROBOT, &ARM, &PALLET, &IO, &PICK] {
+        for k in devices() {
             assert_eq!(image(k, 1).len(), 2048);
             assert!(esi.contains(&format!("ProductCode=\"#x{:08X}\" RevisionNo=\"#x{:08X}\">{}<", k.product, k.revision, k.name)));
         }

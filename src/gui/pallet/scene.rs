@@ -8,18 +8,18 @@ use crate::path::{Point, cross, size, sub};
 use eframe::egui::Color32 as Color;
 use std::f64::consts::TAU;
 
-pub(in crate::gui) const fn rgb(v: u32) -> Color {
+pub const fn rgb(v: u32) -> Color {
     Color::from_rgb((v >> 16) as u8, (v >> 8) as u8, v as u8)
 }
-pub(in crate::gui) const STEEL: Color = rgb(0xF1F3F5);
-pub(in crate::gui) const GREY: Color = rgb(0xAEB4BA);
-pub(in crate::gui) const DARK: Color = rgb(0x4A4F55);
-pub(in crate::gui) const BLACK: Color = rgb(0x2A2D30);
+pub const STEEL: Color = rgb(0xF1F3F5);
+pub const GREY: Color = rgb(0xAEB4BA);
+pub const DARK: Color = rgb(0x4A4F55);
+pub const BLACK: Color = rgb(0x2A2D30);
 const GREEN: Color = rgb(0x35A853);
 const CLEAT: Color = rgb(0x1E7A39);
-pub(in crate::gui) const YELLOW: Color = rgb(0xFFC20E);
-pub(in crate::gui) const BLUE: Color = rgb(0x2C6FD1);
-pub(in crate::gui) const ORANGE: Color = rgb(0xF47A1F);
+pub const YELLOW: Color = rgb(0xFFC20E);
+pub const BLUE: Color = rgb(0x2C6FD1);
+pub const ORANGE: Color = rgb(0xF47A1F);
 const WOOD: Color = rgb(0xD9AA6A);
 const WOOD2: Color = rgb(0xC39352);
 
@@ -42,7 +42,7 @@ const RIDE: f64 = 560.0;
 
 /// Enclosures of the I/O modules, in the order of `MODULES`: low corner and width.
 const IO_BOX: [(Point, f64); 3] = [([-1440.0, -470.0, 1350.0], 330.0), ([-300.0, -1760.0, 1450.0], 260.0), ([-1790.0, -1650.0, 1350.0], 260.0)];
-pub(in crate::gui) const IO_HIGH: f64 = 380.0;
+pub const IO_HIGH: f64 = 380.0;
 
 /// What one picture shows.
 pub struct Shown {
@@ -189,7 +189,7 @@ impl<'a> Scene<'a> {
     }
 
     /// A flat side; its corners go against the clock seen from outside.
-    pub(in crate::gui) fn side(&mut self, p: [Point; 4], color: Color) {
+    pub fn side(&mut self, p: [Point; 4], color: Color) {
         let n = cross(sub(p[2], p[0]), sub(p[3], p[1]));
         let length = size(n);
         if length < 1e-9 || !self.sees(n) {
@@ -200,7 +200,7 @@ impl<'a> Scene<'a> {
     }
 
     /// A flat mark facing up that keeps its colour in any light.
-    pub(in crate::gui) fn mark(&mut self, [x0, x1]: [f64; 2], [y0, y1]: [f64; 2], z: f64, color: Color) {
+    pub fn mark(&mut self, [x0, x1]: [f64; 2], [y0, y1]: [f64; 2], z: f64, color: Color) {
         if self.sees([0.0, 0.0, 1.0]) {
             let p = [[x0, y0, z], [x1, y0, z], [x1, y1, z], [x0, y1, z]];
             self.ring(p.map(|q| self.vertex(q)), Paint::Flat(color));
@@ -208,7 +208,7 @@ impl<'a> Scene<'a> {
     }
 
     /// A body of six sides: four corners below, and the four above them.
-    pub(in crate::gui) fn body(&mut self, p: [Point; 8], color: Color) {
+    pub fn body(&mut self, p: [Point; 8], color: Color) {
         self.side([p[4], p[5], p[6], p[7]], color);
         self.side([p[3], p[2], p[1], p[0]], color);
         for i in 0..4 {
@@ -217,7 +217,7 @@ impl<'a> Scene<'a> {
         }
     }
 
-    pub(in crate::gui) fn block(&mut self, [x0, x1]: [f64; 2], y: [f64; 2], [z0, z1]: [f64; 2], color: Color) {
+    pub fn block(&mut self, [x0, x1]: [f64; 2], y: [f64; 2], [z0, z1]: [f64; 2], color: Color) {
         self.beam([x0, z0], [x1, z0], z1 - z0, y, color);
     }
 
@@ -230,17 +230,17 @@ impl<'a> Scene<'a> {
     }
 
     /// A box turned about Z through its own middle.
-    pub(in crate::gui) fn turned(&mut self, at: Point, way: (f64, f64), [x0, x1]: [f64; 2], [y0, y1]: [f64; 2], [z0, z1]: [f64; 2], color: Color) {
+    pub fn turned(&mut self, at: Point, way: (f64, f64), [x0, x1]: [f64; 2], [y0, y1]: [f64; 2], [z0, z1]: [f64; 2], color: Color) {
         let p = [[x0, y0, z0], [x1, y0, z0], [x1, y1, z0], [x0, y1, z0], [x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1]];
         self.body(p.map(|q| placed(q, way, at)), color);
     }
 
-    pub(in crate::gui) fn tube(&mut self, from: Point, to: Point, radius: f64, color: Color) {
+    pub fn tube(&mut self, from: Point, to: Point, radius: f64, color: Color) {
         self.drum(from, to, radius, color, None);
     }
 
     /// A closed cylinder. With `turn` in rad it wears stripes that show how it turns.
-    pub(in crate::gui) fn drum(&mut self, from: Point, to: Point, radius: f64, color: Color, turn: Option<f64>) {
+    pub fn drum(&mut self, from: Point, to: Point, radius: f64, color: Color, turn: Option<f64>) {
         let pixels = radius as f32 * self.camera.scale as f32 * self.scale;
         let count = if pixels < 3.0 { 6 } else if pixels < 14.0 { 12 } else { 24 };
         let d = sub(to, from);
@@ -338,7 +338,7 @@ impl<'a> Scene<'a> {
     }
 
     /// A green belt along points in X and Z, with cleats that run with it.
-    pub(in crate::gui) fn belt(&mut self, path: &[[f64; 2]], [y0, y1]: [f64; 2], travel: f64) {
+    pub fn belt(&mut self, path: &[[f64; 2]], [y0, y1]: [f64; 2], travel: f64) {
         const PITCH: f64 = 280.0;
         let mut run = 0.0;
         for w in path.windows(2) {
@@ -364,7 +364,7 @@ impl<'a> Scene<'a> {
     }
 
     /// Frames on both sides of a belt or of rollers.
-    pub(in crate::gui) fn rails(&mut self, path: &[[f64; 2]], [y0, y1]: [f64; 2], high: f64) {
+    pub fn rails(&mut self, path: &[[f64; 2]], [y0, y1]: [f64; 2], high: f64) {
         for w in path.windows(2) {
             for y in [[y0 - 45.0, y0 - 4.0], [y1 + 4.0, y1 + 45.0]] {
                 self.beam([w[0][0], w[0][1] - high], [w[1][0], w[1][1] - high], high + 14.0, y, STEEL);
@@ -373,7 +373,7 @@ impl<'a> Scene<'a> {
     }
 
     /// Two posts with a tie, across the belts.
-    pub(in crate::gui) fn legs(&mut self, x: f64, [y0, y1]: [f64; 2], top: f64) {
+    pub fn legs(&mut self, x: f64, [y0, y1]: [f64; 2], top: f64) {
         let h = LEG / 2.0;
         for y in [y0, y1] {
             self.block([x - h, x + h], [y - h, y + h], [0.0, top], STEEL);
@@ -387,14 +387,14 @@ impl<'a> Scene<'a> {
     }
 
     /// Blue motor with a yellow cover over its drive, along Y towards the viewer.
-    pub(in crate::gui) fn motor(&mut self, [x, y, z]: Point) {
+    pub fn motor(&mut self, [x, y, z]: Point) {
         self.block([x - 90.0, x + 90.0], [y - 45.0, y], [z - 90.0, z + 90.0], YELLOW);
         self.tube([x, y - 45.0, z], [x, y - 260.0, z], 68.0, BLUE);
         self.tube([x, y - 260.0, z], [x, y - 290.0, z], 60.0, DARK);
     }
 
     /// A block that shines in the same way on every side.
-    pub(in crate::gui) fn glow(&mut self, x: [f64; 2], y: [f64; 2], z: [f64; 2], color: Color) {
+    pub fn glow(&mut self, x: [f64; 2], y: [f64; 2], z: [f64; 2], color: Color) {
         let light = std::mem::replace(&mut self.light, [0.0; 3]);
         self.block(x, y, z, shade(color, 1.0 / 0.6));
         self.light = light;
@@ -469,7 +469,7 @@ impl<'a> Scene<'a> {
     }
 
     /// Lines on the floor, wide enough to fill the window at the smallest zoom.
-    pub(in crate::gui) fn grid(&mut self, dark: bool, pitch: f64) {
+    pub fn grid(&mut self, dark: bool, pitch: f64) {
         let line = if dark { rgb(0x383C40) } else { rgb(0xCBCFD3) };
         let half = pitch * 0.006;
         let all = [-40.0 * pitch, 40.0 * pitch];
@@ -481,7 +481,7 @@ impl<'a> Scene<'a> {
     }
 
     /// Shadows straight below the large parts; the soft rims go first.
-    pub(in crate::gui) fn shadows(&mut self, below: &[([f64; 2], [f64; 2])], dark: bool, soft: f64) {
+    pub fn shadows(&mut self, below: &[([f64; 2], [f64; 2])], dark: bool, soft: f64) {
         let (rim, deep) = if dark { (rgb(0x24272A), rgb(0x1C1E20)) } else { (rgb(0xCDD1D5), rgb(0xB9BEC3)) };
         for (grow, color, z) in [(soft, rim, 2.0), (-soft * 0.2, deep, 4.0)] {
             for (x, y) in below {
@@ -828,7 +828,7 @@ impl<'a> Scene<'a> {
     }
 
     /// Control cabinet with the two lamps of the machine; `x` and `y` are its near corner.
-    pub(in crate::gui) fn control_cabinet(&mut self, [x, y]: [f64; 2], [green, red]: [bool; 2]) {
+    pub fn control_cabinet(&mut self, [x, y]: [f64; 2], [green, red]: [bool; 2]) {
         self.block([x, x + 600.0], [y, y + 400.0], [100.0, 1900.0], STEEL);
         self.block([x, x + 600.0], [y, y + 400.0], [0.0, 100.0], DARK);
         self.block([x + 130.0, x + 470.0], [y - 10.0, y], [1250.0, 1520.0], BLACK);
@@ -848,7 +848,7 @@ impl<'a> Scene<'a> {
     }
 
     /// An I/O module in its enclosure: a row of terminals, and the lamp of the network.
-    pub(in crate::gui) fn io_module(&mut self, [x, y, z]: Point, w: f64, (online, op): (bool, bool)) {
+    pub fn io_module(&mut self, [x, y, z]: Point, w: f64, (online, op): (bool, bool)) {
         let deep = 85.0;
         self.block([x, x + w], [y, y + deep], [z, z + IO_HIGH], GREY);
         self.block([x + 20.0, x + w - 20.0], [y - 4.0, y], [z + 20.0, z + IO_HIGH - 20.0], BLACK);

@@ -2,10 +2,12 @@
 //! drive moves its own linear axis, driven by the PLC or from the panel. Two
 //! axes, or the three of a robot, can also move together along lines and arcs,
 //! and so can the tool of an arm with six joints. A palletizer and a pick and
-//! place machine have sensors and valves as well.
+//! place machine have sensors and valves as well, and so have the machines in
+//! `cell`.
 #![cfg_attr(windows, windows_subsystem = "windows")]
 
 mod arm;
+mod cell;
 mod config;
 mod device;
 mod drive;
@@ -26,7 +28,7 @@ use parking_lot::Mutex;
 use std::process::ExitCode;
 use std::sync::Arc;
 
-const USAGE: &str = "axissim [--config FILE] [--adapter ID] [--function single|pair|robot|arm|pallet|pick] [--headless | --list | --test N | --esi FILE]";
+const USAGE: &str = "axissim [--config FILE] [--adapter ID] [--function single|pair|robot|arm|pallet|pick|sorter|storage|filler|saw|wrapper] [--headless | --list | --test N | --esi FILE | --codesys FOLDER]";
 
 fn main() -> ExitCode {
     link::prepare_process();
@@ -49,19 +51,14 @@ fn run() -> Result<(), String> {
             "--config" => path = value()?.into(),
             "--adapter" => adapter = Some(value()?),
             "--function" => {
-                function = Some(match value()?.as_str() {
-                    "single" => Function::Single,
-                    "pair" => Function::Pair,
-                    "robot" => Function::Robot,
-                    "arm" => Function::Arm,
-                    "pallet" => Function::Pallet,
-                    "pick" => Function::Pick,
-                    _ => return Err(USAGE.into()),
-                })
+                let name = value()?;
+                function = Some(Function::ALL.into_iter().find(|f| f.id() == name).ok_or(USAGE)?);
             }
             "--headless" => headless = true,
             "--test" => test = Some(value()?.parse::<usize>().map_err(|_| USAGE)?),
             "--esi" => return std::fs::write(value()?, sii::esi()).map_err(|e| e.to_string()),
+            // The parts of the CODESYS samples that follow from the tables.
+            "--codesys" => return cell::write_codesys(value()?.as_ref()).map_err(|e| e.to_string()),
             "--list" => {
                 for a in link::adapters()? {
                     println!("{}\t{}", a.id, a.name);

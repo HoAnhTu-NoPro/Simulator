@@ -383,7 +383,7 @@ mod tests {
     impl Rig {
         fn new(r: Recipe) -> Rig {
             let d = Config::default().pick.axes.iter().map(Drive::new).collect();
-            Rig { s: Station::new(r), d, t: 0.0 }
+            Rig { s: Station::new(Machine::new(), r), d, t: 0.0 }
         }
         fn started(r: Recipe) -> Rig {
             let mut g = Rig::new(r);

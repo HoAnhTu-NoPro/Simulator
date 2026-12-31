@@ -1,9 +1,11 @@
 //! Settings, stored as `axissim.json` next to the program.
 
 use crate::arm::{Arm, Joints, Pose};
+use crate::cell;
 use crate::pallet::Recipe;
 use crate::pick;
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 /// Distance from the end of the stroke to the limit switch, in mm.
@@ -95,16 +97,47 @@ pub enum Function {
     Pallet,
     /// A gantry with a suction cup that fills trays.
     Pick,
+    /// The machines that `cell::SPECS` describes.
+    Sorter,
+    Storage,
+    Filler,
+    Saw,
+    Wrapper,
 }
 
 impl Function {
+    /// In the order of the window.
+    pub const ALL: [Function; 11] = [
+        Function::Single, Function::Pair, Function::Robot, Function::Arm, Function::Pallet, Function::Pick,
+        Function::Sorter, Function::Storage, Function::Filler, Function::Saw, Function::Wrapper,
+    ];
+
+    /// Name on the command line.
+    pub fn id(self) -> &'static str {
+        match self {
+            Function::Single => "single",
+            Function::Pair => "pair",
+            Function::Robot => "robot",
+            Function::Arm => "arm",
+            Function::Pallet => "pallet",
+            Function::Pick => "pick",
+            _ => cell::spec(self).map_or("", |s| s.id),
+        }
+    }
+
+    /// A machine with sensors, valves and a program of its own.
+    pub fn is_machine(self) -> bool {
+        matches!(self, Function::Pallet | Function::Pick) || cell::spec(self).is_some()
+    }
+
     /// The axes that move together, counted from 0.
     pub fn group(self, s: &Setup) -> Option<Vec<usize>> {
         match self {
-            Function::Single | Function::Pallet | Function::Pick => None,
+            _ if self.is_machine() => None,
             Function::Pair => s.pair.map(Vec::from),
             Function::Robot => Some(vec![0, 1, 2]),
             Function::Arm => Some((0..6).collect()),
+            _ => None,
         }
     }
 }
@@ -275,12 +308,14 @@ pub struct Setup {
     pub pallet: Option<Recipe>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pick: Option<pick::Recipe>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cell: Option<cell::Settings>,
 }
 
 impl Setup {
     fn single(axes: Vec<AxisConfig>) -> Setup {
         let entries = axes.iter().map(AxisEntries::new).collect();
-        Setup { axes, entries, selected: 0, pair: None, path: None, arm: None, pallet: None, pick: None }
+        Setup { axes, entries, selected: 0, pair: None, path: None, arm: None, pallet: None, pick: None, cell: None }
     }
 
     /// Filled up to X, Y and Z, the axes of the sample CODESYS project.
@@ -335,6 +370,10 @@ impl Setup {
         let turn = AxisConfig { zero_mm: 100.0, start_position_mm: 100.0, rotary: true, ..axis("Xoay", 200.0, 360.0, 3000.0, 20.0) };
         let axes = vec![turn, axis("Đẩy", 1600.0, 2000.0, 10000.0, 80.0), axis("Nâng", 1800.0, 800.0, 2500.0, 1500.0)];
         Setup { pallet: Some(Recipe::default()), ..Setup::single(axes) }
+    }
+
+    fn cell(s: &cell::Spec) -> Setup {
+        Setup { cell: Some(cell::Settings::default()), ..Setup::single(s.axis_configs()) }
     }
 
     /// Three linear axes with absolute encoders.
@@ -411,6 +450,8 @@ pub struct Config {
     pub arm: Setup,
     pub pallet: Setup,
     pub pick: Setup,
+    /// The machines of `cell::SPECS` by their names.
+    pub cells: BTreeMap<String, Setup>,
 }
 
 /// The file as it may look, including the form up to version 0.4 with one
@@ -433,6 +474,8 @@ struct Stored {
     arm: Option<Setup>,
     pallet: Option<Setup>,
     pick: Option<Setup>,
+    #[serde(default)]
+    cells: BTreeMap<String, Setup>,
 }
 
 impl From<Stored> for Config {
@@ -449,6 +492,10 @@ impl From<Stored> for Config {
         pallet.pallet.get_or_insert_default();
         let mut pick = s.pick.unwrap_or_else(Setup::pick);
         pick.pick.get_or_insert_default();
+        let mut cells = s.cells;
+        for spec in cell::SPECS {
+            cells.entry(spec.id.into()).or_insert_with(|| Setup::cell(spec)).cell.get_or_insert_default();
+        }
         Config {
             adapter: s.adapter,
             light: s.light,
@@ -461,6 +508,7 @@ impl From<Stored> for Config {
             arm,
             pallet,
             pick,
+            cells,
         }
     }
 }
@@ -481,6 +529,7 @@ impl Default for Config {
             arm: None,
             pallet: None,
             pick: None,
+            cells: BTreeMap::new(),
         }
         .into()
     }
@@ -495,6 +544,7 @@ impl Config {
             Function::Arm => &self.arm,
             Function::Pallet => &self.pallet,
             Function::Pick => &self.pick,
+            _ => &self.cells[f.id()],
         }
     }
 
@@ -506,6 +556,7 @@ impl Config {
             Function::Arm => &mut self.arm,
             Function::Pallet => &mut self.pallet,
             Function::Pick => &mut self.pick,
+            _ => self.cells.get_mut(f.id()).expect("every machine has its settings"),
         }
     }
 
@@ -535,6 +586,14 @@ impl Config {
         c.arm.check()?;
         c.pallet.check()?;
         c.pick.check()?;
+        for s in cell::SPECS {
+            let setup = c.setup_mut(s.function);
+            setup.check()?;
+            setup.cell.as_ref().map_or(Ok(()), |e| e.check(s)).map_err(|e| format!("{}: {e}", s.title))?;
+            if setup.axes.iter().map(|a| a.rotary).ne(s.axes.iter().map(|a| a.rotary)) {
+                return Err(format!("{} phải có đúng 3 trục: {}", s.title, s.axes.each_ref().map(|a| a.name).join(", ")));
+            }
+        }
         if c.robot.axes.len() != 3 {
             return Err("robot phải có đúng 3 trục".into());
         }

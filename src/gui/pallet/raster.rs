@@ -39,6 +39,25 @@ pub fn shade(c: Color32, light: f32) -> Color32 {
     Color32::from_rgb(k(c.r()), k(c.g()), k(c.b()))
 }
 
+/// A number that differs when a picture differs.
+pub fn print_of(sides: &[Side], more: [usize; 4]) -> u64 {
+    let mut h = 0xCBF2_9CE4_8422_2325u64;
+    let mut add = |v: u64| h = (h ^ v).wrapping_mul(0x9E37_79B9_7F4A_7C15).rotate_left(23);
+    more.into_iter().for_each(|v| add(v as u64));
+    for s in sides {
+        for v in &s.at {
+            add((v.x.to_bits() as u64) << 32 | v.y.to_bits() as u64);
+            add((v.z.to_bits() as u64) << 32 | (v.light + v.u + v.v).to_bits() as u64);
+        }
+        add(match s.paint {
+            Paint::Flat(c) => pack(c) as u64,
+            Paint::Smooth(c) => 1 << 32 | pack(c) as u64,
+            Paint::Bag => 2 << 32,
+        });
+    }
+    h
+}
+
 /// White sack with a blue label and two blue bands.
 fn print() -> Vec<Color32> {
     let (w, h) = PRINT;

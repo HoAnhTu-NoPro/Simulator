@@ -17,7 +17,7 @@ use std::collections::VecDeque;
 /// Whether the operator panel and each I/O module are reachable, and their states.
 pub fn links(bus: &Bus) -> Vec<(bool, u8)> {
     let first = bus.slaves.len();
-    let states = bus.pallet.iter().map(|s| s.state).chain(bus.pick.iter().map(|s| s.state)).chain(bus.remotes.iter().map(|s| s.state));
+    let states = bus.pallet.iter().map(|s| s.state).chain(bus.pick.iter().map(|s| s.state)).chain(bus.cell.iter().map(|s| s.state)).chain(bus.remotes.iter().map(|s| s.state));
     states.enumerate().map(|(k, state)| (bus.online > first + k, state)).collect()
 }
 
@@ -499,11 +499,13 @@ pub struct Canvas {
     cost: f32,
     drawn: u32,
     smooth: bool,
+    /// What the last picture was made of.
+    print: u64,
 }
 
 impl Canvas {
     pub fn new() -> Canvas {
-        Canvas { raster: Raster::new(), sides: Vec::new(), texture: None, cost: 0.0, drawn: 0, smooth: true }
+        Canvas { raster: Raster::new(), sides: Vec::new(), texture: None, cost: 0.0, drawn: 0, smooth: true, print: 0 }
     }
 
     pub fn draw(&mut self, ui: &Ui, rect: Rect, camera: &Camera, dark: bool, build: impl FnOnce(&mut Scene)) {
@@ -518,6 +520,10 @@ impl Canvas {
         let mut scene = Scene::new(camera, [rect.left(), rect.top()], points * coarse * fine as f32, std::mem::take(&mut self.sides));
         build(&mut scene);
         self.sides = scene.sides;
+        let print = raster::print_of(&self.sides, [size[0], size[1], fine, dark as usize]);
+        if std::mem::replace(&mut self.print, print) == print && self.texture.is_some() {
+            return;
+        }
         let image = self.raster.draw(&self.sides, size, fine, scene::ground(dark));
         match &mut self.texture {
             Some(t) => t.set(image, egui::TextureOptions::LINEAR),

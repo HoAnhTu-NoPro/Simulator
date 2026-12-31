@@ -4,6 +4,6 @@ VAR_GLOBAL
     stRa        : ST_RaSorter;
     stCongThuc  : ST_CongThucSorter;
     stTrangThai : ST_TrangThaiSorter;
-    stLenhDay, stLenhHai, stLenhBa : ST_LenhTay;
-    stTrangThaiDay, stTrangThaiHai, stTrangThaiBa : ST_TrangThaiTay;
+    stLenhXoay1, stLenhXoay2, stLenhXoay3 : ST_LenhTay;
+    stTrangThaiXoay1, stTrangThaiXoay2, stTrangThaiXoay3 : ST_TrangThaiTay;
 END_VAR

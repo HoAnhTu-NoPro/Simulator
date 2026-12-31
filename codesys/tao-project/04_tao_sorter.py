@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# Tao project AxisSimSorter: PLC, EtherCAT master, 3 slave truc, tu dieu khien AXISSIM-WSR, 1 module AXISSIM-IO16, 3 truc SoftMotion.
+# Tao project AxisSimSorter: PLC, EtherCAT master, 3 slave truc, tu dieu khien AXISSIM-WSR, 4 module AXISSIM-IO16, 3 truc SoftMotion.
 # Project nam canh thu muc codesys. Chay 01_cai_esi.py truoc.
 from __future__ import print_function
 import codecs
@@ -9,7 +9,7 @@ import traceback
 HERE = os.path.dirname(os.path.abspath(__file__))
 ST = os.path.dirname(HERE)
 PRJ = os.path.join(os.path.dirname(ST), "AxisSimSorter.project")
-AXES = ["Day", "Hai", "Ba"]
+AXES = ["Xoay1", "Xoay2", "Xoay3"]
 CH = {}
 for n, f in (("power", "bPower"), ("stop", "bStop"), ("jog negative", "bJogNeg"), ("jog positive", "bJogPos"),
              ("move", "bMove"), ("shuttle", "bShuttle"), ("home", "bHome"), ("reset", "bReset"),
@@ -27,23 +27,73 @@ PANEL = {
     "DI button reset": "stVao.bReset",
     "DI emergency stop OK": "stVao.bEstopOk",
     "DI machine OK": "stVao.bMachineOk",
-    "Recipe push velocity (mm/s)": "stCongThuc.fPushVel",
-    "Recipe push acceleration (mm/s2)": "stCongThuc.fPushAcc",
-    "Recipe push position (mm)": "stCongThuc.fPushTo",
+    "Recipe belt velocity (mm/s)": "stCongThuc.fBeltVel",
+    "Recipe parcel gap (mm)": "stCongThuc.fGap",
+    "Recipe steering velocity (deg/s)": "stCongThuc.fSteerVel",
+    "Recipe steering acceleration (deg/s2)": "stCongThuc.fSteerAcc",
+    "Recipe steering angle (deg)": "stCongThuc.fAngle",
     "DO lamp green": "stRa.bLampGreen",
     "DO lamp red": "stRa.bLampRed",
     "PLC running": "stTrangThai.nRunning",
     "PLC error ID": "stTrangThai.nErrorID",
-    "PLC step push": "stTrangThai.nStepPush",
-    "PLC step belt": "stTrangThai.nStepBelt",
-    "PLC pushed": "stTrangThai.nPushed",
-    "PLC waits": "stTrangThai.nWaits",
+    "PLC step infeed": "stTrangThai.nStepInfeed",
+    "PLC step bed 1": "stTrangThai.nStepBed1",
+    "PLC step bed 2": "stTrangThai.nStepBed2",
+    "PLC step bed 3": "stTrangThai.nStepBed3",
+    "PLC sorted": "stTrangThai.nSorted",
+    "PLC missorted": "stTrangThai.nMissorted",
+    "PLC not read": "stTrangThai.nUnread",
+    "PLC refused by a full chute": "stTrangThai.nRefused",
+    "PLC lost": "stTrangThai.nLost",
+    "PLC unknown": "stTrangThai.nUnknown",
 }
 IO = [
-    ("IO_Bang", {
-        "DI 1": "stVao.bBoxAtStop",
-        "DI 2": "stVao.bBoxOff",
-        "DO 1": "stRa.bBelt",
+    ("IO_Nap", {
+        "DI 1": "stVao.bEyeMeter",
+        "DI 2": "stVao.bEyeScan",
+        "DI 3": "stVao.bPulse",
+        "DI 4": "stVao.bReadDone",
+        "DI 5": "stVao.bNoRead",
+        "DI 6": "stVao.bAddress1",
+        "DI 7": "stVao.bAddress2",
+        "DI 8": "stVao.bAddress4",
+        "DO 1": "stRa.bFeedBelt",
+        "DO 2": "stRa.bMeterBelt",
+        "DO 3": "stRa.bMainBelt",
+        "DO 4": "stRa.bScan",
+    }),
+    ("IO_Tram1", {
+        "DI 1": "stVao.bEyeBed1",
+        "DI 2": "stVao.bInLeft1",
+        "DI 3": "stVao.bInRight1",
+        "DI 4": "stVao.bFullLeft1",
+        "DI 5": "stVao.bFullRight1",
+        "DO 1": "stRa.bWheels1",
+        "DO 2": "stRa.bLampLeft1",
+        "DO 3": "stRa.bLampRight1",
+    }),
+    ("IO_Tram2", {
+        "DI 1": "stVao.bEyeBed2",
+        "DI 2": "stVao.bInLeft2",
+        "DI 3": "stVao.bInRight2",
+        "DI 4": "stVao.bFullLeft2",
+        "DI 5": "stVao.bFullRight2",
+        "DO 1": "stRa.bWheels2",
+        "DO 2": "stRa.bLampLeft2",
+        "DO 3": "stRa.bLampRight2",
+    }),
+    ("IO_Tram3", {
+        "DI 1": "stVao.bEyeBed3",
+        "DI 2": "stVao.bInLeft3",
+        "DI 3": "stVao.bInRight3",
+        "DI 4": "stVao.bFullLeft3",
+        "DI 5": "stVao.bFullRight3",
+        "DI 6": "stVao.bEyeEnd",
+        "DI 7": "stVao.bFullEnd",
+        "DO 1": "stRa.bWheels3",
+        "DO 2": "stRa.bLampLeft3",
+        "DO 3": "stRa.bLampRight3",
+        "DO 4": "stRa.bLampEnd",
     }),
 ]
 

@@ -3,7 +3,7 @@
 PROGRAM PLC_STORAGE
 VAR
     fbMay       : FB_Storage;
-    fbTrucDay, fbTrucHai, fbTrucBa : FB_TrucTay;
+    fbTrucX, fbTrucZ, fbTrucCang : FB_TrucTay;
     stLenh      : ARRAY[1..3] OF ST_LenhTay;        (* lệnh thật sự tới ba trục *)
     fTocDo, fGiaToc : ARRAY[1..3] OF LREAL;         (* tốc độ và gia tốc của lệnh đó *)
     fDaGui      : ARRAY[1..3] OF LREAL;             (* đích đã ra lệnh *)
@@ -26,20 +26,22 @@ END_IF
 (* Trạng thái ba trục *)
 fbMay.fDt := TIME_TO_LREAL(tNay - tTruoc) / 1000;
 tTruoc := tNay;
-fbMay.fViTri[1] := Truc_Day.fActPosition;
-fbMay.fViTri[2] := Truc_Hai.fActPosition;
-fbMay.fViTri[3] := Truc_Ba.fActPosition;
-fbMay.bDangChay[1] := ABS(Truc_Day.fActVelocity) > 0.5;
-fbMay.bDangChay[2] := ABS(Truc_Hai.fActVelocity) > 0.5;
-fbMay.bDangChay[3] := ABS(Truc_Ba.fActVelocity) > 0.5;
-fbMay.bSanSang[1] := GVL_Storage.stTrangThaiDay.bPowered AND NOT GVL_Storage.stTrangThaiDay.bError;
-fbMay.bSanSang[2] := GVL_Storage.stTrangThaiHai.bPowered AND NOT GVL_Storage.stTrangThaiHai.bError;
-fbMay.bSanSang[3] := GVL_Storage.stTrangThaiBa.bPowered AND NOT GVL_Storage.stTrangThaiBa.bError;
+fbMay.fViTri[1] := Truc_X.fActPosition;
+fbMay.fViTri[2] := Truc_Z.fActPosition;
+fbMay.fViTri[3] := Truc_Cang.fActPosition;
+fbMay.bDangChay[1] := ABS(Truc_X.fActVelocity) > 0.5;
+fbMay.bDangChay[2] := ABS(Truc_Z.fActVelocity) > 0.5;
+fbMay.bDangChay[3] := ABS(Truc_Cang.fActVelocity) > 0.5;
+fbMay.bSanSang[1] := GVL_Storage.stTrangThaiX.bPowered AND NOT GVL_Storage.stTrangThaiX.bError;
+fbMay.bSanSang[2] := GVL_Storage.stTrangThaiZ.bPowered AND NOT GVL_Storage.stTrangThaiZ.bError;
+fbMay.bSanSang[3] := GVL_Storage.stTrangThaiCang.bPowered AND NOT GVL_Storage.stTrangThaiCang.bError;
 
 (* Module mất kết nối thì máy dừng ngay với lỗi 4. Khi cáp nối lại, master tự đưa slave về OP;
    máy chỉ chạy lại sau nút Xóa lỗi và Chạy. *)
 EtherCAT_Master_SoftMotion.AutoSetOperational := TRUE;
-fbMay.bIoOk := IO_Bang.wState = ETC_SLAVE_STATE.ETC_SLAVE_OPERATIONAL;
+fbMay.bIoOk := IO_Nhap.wState = ETC_SLAVE_STATE.ETC_SLAVE_OPERATIONAL
+    AND IO_Xuat.wState = ETC_SLAVE_STATE.ETC_SLAVE_OPERATIONAL
+    AND IO_Cau.wState = ETC_SLAVE_STATE.ETC_SLAVE_OPERATIONAL;
 
 fbMay(stVao := GVL_Storage.stVao, stCongThuc := GVL_Storage.stCongThuc,
       stRa => GVL_Storage.stRa, stTrangThai => GVL_Storage.stTrangThai);
@@ -89,21 +91,21 @@ FOR i := 1 TO 3 DO
         END_IF
     ELSE
         CASE i OF
-            1: stLenh[1] := GVL_Storage.stLenhDay;
-            2: stLenh[2] := GVL_Storage.stLenhHai;
-            3: stLenh[3] := GVL_Storage.stLenhBa;
+            1: stLenh[1] := GVL_Storage.stLenhX;
+            2: stLenh[2] := GVL_Storage.stLenhZ;
+            3: stLenh[3] := GVL_Storage.stLenhCang;
         END_CASE
         stLenh[i].bReset := stLenh[i].bReset OR GVL_Storage.stVao.bReset;
     END_IF
     stLenh[i].bPower := TRUE;
 END_FOR
-stLenh[1].fLowerLimit := GVL_Storage.stLenhDay.fLowerLimit;
-stLenh[1].fUpperLimit := GVL_Storage.stLenhDay.fUpperLimit;
-stLenh[2].fLowerLimit := GVL_Storage.stLenhHai.fLowerLimit;
-stLenh[2].fUpperLimit := GVL_Storage.stLenhHai.fUpperLimit;
-stLenh[3].fLowerLimit := GVL_Storage.stLenhBa.fLowerLimit;
-stLenh[3].fUpperLimit := GVL_Storage.stLenhBa.fUpperLimit;
+stLenh[1].fLowerLimit := GVL_Storage.stLenhX.fLowerLimit;
+stLenh[1].fUpperLimit := GVL_Storage.stLenhX.fUpperLimit;
+stLenh[2].fLowerLimit := GVL_Storage.stLenhZ.fLowerLimit;
+stLenh[2].fUpperLimit := GVL_Storage.stLenhZ.fUpperLimit;
+stLenh[3].fLowerLimit := GVL_Storage.stLenhCang.fLowerLimit;
+stLenh[3].fUpperLimit := GVL_Storage.stLenhCang.fUpperLimit;
 
-fbTrucDay(Axis := Truc_Day, stLenh := stLenh[1], stTrangThai => GVL_Storage.stTrangThaiDay);
-fbTrucHai(Axis := Truc_Hai, stLenh := stLenh[2], stTrangThai => GVL_Storage.stTrangThaiHai);
-fbTrucBa(Axis := Truc_Ba, stLenh := stLenh[3], stTrangThai => GVL_Storage.stTrangThaiBa);
+fbTrucX(Axis := Truc_X, stLenh := stLenh[1], stTrangThai => GVL_Storage.stTrangThaiX);
+fbTrucZ(Axis := Truc_Z, stLenh := stLenh[2], stTrangThai => GVL_Storage.stTrangThaiZ);
+fbTrucCang(Axis := Truc_Cang, stLenh := stLenh[3], stTrangThai => GVL_Storage.stTrangThaiCang);

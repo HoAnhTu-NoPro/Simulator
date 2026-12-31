@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# Tao project AxisSimStorage: PLC, EtherCAT master, 3 slave truc, tu dieu khien AXISSIM-ASR, 1 module AXISSIM-IO16, 3 truc SoftMotion.
+# Tao project AxisSimStorage: PLC, EtherCAT master, 3 slave truc, tu dieu khien AXISSIM-ASR, 3 module AXISSIM-IO16, 3 truc SoftMotion.
 # Project nam canh thu muc codesys. Chay 01_cai_esi.py truoc.
 from __future__ import print_function
 import codecs
@@ -9,7 +9,7 @@ import traceback
 HERE = os.path.dirname(os.path.abspath(__file__))
 ST = os.path.dirname(HERE)
 PRJ = os.path.join(os.path.dirname(ST), "AxisSimStorage.project")
-AXES = ["Day", "Hai", "Ba"]
+AXES = ["X", "Z", "Cang"]
 CH = {}
 for n, f in (("power", "bPower"), ("stop", "bStop"), ("jog negative", "bJogNeg"), ("jog positive", "bJogPos"),
              ("move", "bMove"), ("shuttle", "bShuttle"), ("home", "bHome"), ("reset", "bReset"),
@@ -27,23 +27,62 @@ PANEL = {
     "DI button reset": "stVao.bReset",
     "DI emergency stop OK": "stVao.bEstopOk",
     "DI machine OK": "stVao.bMachineOk",
-    "Recipe push velocity (mm/s)": "stCongThuc.fPushVel",
-    "Recipe push acceleration (mm/s2)": "stCongThuc.fPushAcc",
-    "Recipe push position (mm)": "stCongThuc.fPushTo",
+    "Recipe stock target A": "stCongThuc.fTargetA",
+    "Recipe stock target B": "stCongThuc.fTargetB",
+    "Recipe stock target C": "stCongThuc.fTargetC",
+    "Recipe X velocity (mm/s)": "stCongThuc.fXVel",
+    "Recipe X acceleration (mm/s2)": "stCongThuc.fXAcc",
+    "Recipe Z velocity (mm/s)": "stCongThuc.fZVel",
+    "Recipe Z acceleration (mm/s2)": "stCongThuc.fZAcc",
+    "Recipe fork velocity (mm/s)": "stCongThuc.fForkVel",
+    "Recipe fork acceleration (mm/s2)": "stCongThuc.fForkAcc",
+    "Recipe X of column 1 (mm)": "stCongThuc.fFirstX",
+    "Recipe column pitch (mm)": "stCongThuc.fPitchX",
+    "Recipe Z of level 1 (mm)": "stCongThuc.fFirstZ",
+    "Recipe level pitch (mm)": "stCongThuc.fPitchZ",
+    "Recipe Z of the conveyors (mm)": "stCongThuc.fStationZ",
+    "Recipe fork reach (mm)": "stCongThuc.fReach",
     "DO lamp green": "stRa.bLampGreen",
     "DO lamp red": "stRa.bLampRed",
     "PLC running": "stTrangThai.nRunning",
     "PLC error ID": "stTrangThai.nErrorID",
-    "PLC step push": "stTrangThai.nStepPush",
-    "PLC step belt": "stTrangThai.nStepBelt",
-    "PLC pushed": "stTrangThai.nPushed",
-    "PLC waits": "stTrangThai.nWaits",
+    "PLC step crane": "stTrangThai.nStepCrane",
+    "PLC step job": "stTrangThai.nStepJob",
+    "PLC step infeed": "stTrangThai.nStepInfeed",
+    "PLC step outfeed": "stTrangThai.nStepOutfeed",
+    "PLC stored": "stTrangThai.nStored",
+    "PLC retrieved": "stTrangThai.nRetrieved",
+    "PLC stock": "stTrangThai.nStock",
+    "PLC double cycles": "stTrangThai.nDoubles",
+    "PLC returned": "stTrangThai.nReturned",
+    "PLC mismatches": "stTrangThai.nMismatches",
 }
 IO = [
-    ("IO_Bang", {
-        "DI 1": "stVao.bBoxAtStop",
-        "DI 2": "stVao.bBoxOff",
-        "DO 1": "stRa.bBelt",
+    ("IO_Nhap", {
+        "DI 1": "stVao.bFeedReady",
+        "DI 2": "stVao.bAtPickup",
+        "DI 3": "stVao.bCodeA",
+        "DI 4": "stVao.bCodeB",
+        "DO 1": "stRa.bFeedBelt",
+        "DO 2": "stRa.bPickBelt",
+    }),
+    ("IO_Xuat", {
+        "DI 1": "stVao.bAtDrop",
+        "DI 2": "stVao.bOutPassed",
+        "DI 3": "stVao.bAtExit",
+        "DO 1": "stRa.bDropBelt",
+        "DO 2": "stRa.bExitBelt",
+    }),
+    ("IO_Cau", {
+        "DI 1": "stVao.bToteOnFork",
+        "DI 2": "stVao.bForkCentred",
+        "DI 3": "stVao.bCarriageClear",
+        "DI 4": "stVao.bBinFar",
+        "DI 5": "stVao.bBinNear",
+        "DI 6": "stVao.bAtColumn",
+        "DI 7": "stVao.bLevelLow",
+        "DI 8": "stVao.bLevelHigh",
+        "DO 1": "stRa.bBeacon",
     }),
 ]
 

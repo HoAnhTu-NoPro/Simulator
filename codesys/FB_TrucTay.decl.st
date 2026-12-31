@@ -22,6 +22,9 @@ VAR
 
     fbPower    : MC_Power;
     fbReset    : MC_Reset;
+    fbMoLai    : SMC3_ReinitDrive;
+    bMoLai     : BOOL;          (* đang nối lại trục sau khi mất truyền thông *)
+    bXoaLoi    : BOOL;          (* xóa lỗi drive sau khi nối lại *)
     fbStop     : MC_Stop;
     fbJog      : MC_Jog;
     fbMove     : MC_MoveAbsolute;

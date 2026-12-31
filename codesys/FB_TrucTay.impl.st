@@ -2,7 +2,18 @@ fTocDo := MAX(0.1, REAL_TO_LREAL(stLenh.fVelocity));
 fGiaToc := MAX(1, REAL_TO_LREAL(stLenh.fAcceleration));
 
 fbPower(Axis := Axis, Enable := TRUE, bRegulatorOn := stLenh.bPower, bDriveStart := stLenh.bPower);
-fbReset(Axis := Axis, Execute := stLenh.bReset);
+(* MC_Reset không xóa được lỗi mất truyền thông: phải khởi tạo lại trục trước *)
+IF stLenh.bReset AND Axis.wCommunicationState <> 100 THEN
+    bMoLai := TRUE;
+END_IF
+fbMoLai(Axis := Axis, bExecute := bMoLai);
+IF fbMoLai.bDone OR fbMoLai.bError THEN
+    bXoaLoi := bMoLai AND fbMoLai.bDone;
+    bMoLai := FALSE;
+ELSIF fbReset.Done OR fbReset.Error THEN
+    bXoaLoi := FALSE;
+END_IF
+fbReset(Axis := Axis, Execute := bXoaLoi OR stLenh.bReset AND NOT bMoLai);
 
 rMove(CLK := stLenh.bMove);
 rShuttle(CLK := stLenh.bShuttle);

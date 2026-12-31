@@ -2,6 +2,7 @@
 
 use crate::arm::{Arm, Joints, Pose};
 use crate::pallet::Recipe;
+use crate::pick;
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 
@@ -92,13 +93,15 @@ pub enum Function {
     Arm,
     /// A bag palletizer with three servo axes.
     Pallet,
+    /// A gantry with a suction cup that fills trays.
+    Pick,
 }
 
 impl Function {
     /// The axes that move together, counted from 0.
     pub fn group(self, s: &Setup) -> Option<Vec<usize>> {
         match self {
-            Function::Single | Function::Pallet => None,
+            Function::Single | Function::Pallet | Function::Pick => None,
             Function::Pair => s.pair.map(Vec::from),
             Function::Robot => Some(vec![0, 1, 2]),
             Function::Arm => Some((0..6).collect()),
@@ -270,12 +273,14 @@ pub struct Setup {
     pub arm: Option<ArmEntries>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pallet: Option<Recipe>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pick: Option<pick::Recipe>,
 }
 
 impl Setup {
     fn single(axes: Vec<AxisConfig>) -> Setup {
         let entries = axes.iter().map(AxisEntries::new).collect();
-        Setup { axes, entries, selected: 0, pair: None, path: None, arm: None, pallet: None }
+        Setup { axes, entries, selected: 0, pair: None, path: None, arm: None, pallet: None, pick: None }
     }
 
     /// Filled up to X, Y and Z, the axes of the sample CODESYS project.
@@ -332,6 +337,22 @@ impl Setup {
         Setup { pallet: Some(Recipe::default()), ..Setup::single(axes) }
     }
 
+    /// Three linear axes with absolute encoders.
+    fn pick() -> Setup {
+        let axis = |(name, (stroke_mm, vel, acc, mass_kg)): (&str, (f64, f64, f64, f64))| AxisConfig {
+            name: name.into(),
+            stroke_mm,
+            max_velocity_mm_s: vel,
+            max_acceleration_mm_s2: acc,
+            mass_kg,
+            home_switch_mm: 0.0,
+            ..Default::default()
+        };
+        let [x, y, z] = pick::STROKE;
+        let axes = [("X", (x, 2000.0, 20000.0, 12.0)), ("Y", (y, 2000.0, 20000.0, 25.0)), ("Z", (z, 1500.0, 20000.0, 4.0))];
+        Setup { pick: Some(pick::Recipe::default()), ..Setup::single(axes.map(axis).into()) }
+    }
+
     pub fn push(&mut self, a: AxisConfig) {
         self.entries.push(AxisEntries::new(&a));
         self.axes.push(a);
@@ -364,6 +385,7 @@ impl Setup {
         self.axes.iter().try_for_each(|a| a.check().map_err(|e| format!("trục {}: {e}", a.name)))?;
         self.arm.as_ref().map_or(Ok(()), |a| a.arm.check())?;
         self.pallet.as_ref().map_or(Ok(()), Recipe::check)?;
+        self.pick.as_ref().map_or(Ok(()), pick::Recipe::check)?;
         self.entries.truncate(self.axes.len());
         for a in &self.axes[self.entries.len()..] {
             self.entries.push(AxisEntries::new(a));
@@ -388,6 +410,7 @@ pub struct Config {
     pub robot: Setup,
     pub arm: Setup,
     pub pallet: Setup,
+    pub pick: Setup,
 }
 
 /// The file as it may look, including the form up to version 0.4 with one
@@ -409,6 +432,7 @@ struct Stored {
     robot: Option<Setup>,
     arm: Option<Setup>,
     pallet: Option<Setup>,
+    pick: Option<Setup>,
 }
 
 impl From<Stored> for Config {
@@ -423,6 +447,8 @@ impl From<Stored> for Config {
         arm.arm.get_or_insert_default();
         let mut pallet = s.pallet.unwrap_or_else(Setup::pallet);
         pallet.pallet.get_or_insert_default();
+        let mut pick = s.pick.unwrap_or_else(Setup::pick);
+        pick.pick.get_or_insert_default();
         Config {
             adapter: s.adapter,
             light: s.light,
@@ -434,6 +460,7 @@ impl From<Stored> for Config {
             robot,
             arm,
             pallet,
+            pick,
         }
     }
 }
@@ -453,6 +480,7 @@ impl Default for Config {
             robot: None,
             arm: None,
             pallet: None,
+            pick: None,
         }
         .into()
     }
@@ -466,6 +494,7 @@ impl Config {
             Function::Robot => &self.robot,
             Function::Arm => &self.arm,
             Function::Pallet => &self.pallet,
+            Function::Pick => &self.pick,
         }
     }
 
@@ -476,6 +505,7 @@ impl Config {
             Function::Robot => &mut self.robot,
             Function::Arm => &mut self.arm,
             Function::Pallet => &mut self.pallet,
+            Function::Pick => &mut self.pick,
         }
     }
 
@@ -504,6 +534,7 @@ impl Config {
         c.robot.check()?;
         c.arm.check()?;
         c.pallet.check()?;
+        c.pick.check()?;
         if c.robot.axes.len() != 3 {
             return Err("robot phải có đúng 3 trục".into());
         }
@@ -512,6 +543,9 @@ impl Config {
         }
         if c.pallet.axes.iter().map(|a| a.rotary).ne([true, false, false]) {
             return Err("palletizer phải có đúng 3 trục: xoay, đẩy, nâng".into());
+        }
+        if c.pick.axes.len() != 3 || c.pick.axes.iter().any(|a| a.rotary) {
+            return Err("pick and place phải có đúng 3 trục: X, Y, Z".into());
         }
         c.window = [c.window[0].clamp(900.0, 8000.0), c.window[1].clamp(620.0, 8000.0)];
         Ok(c)

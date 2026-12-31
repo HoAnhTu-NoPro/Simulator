@@ -11,7 +11,7 @@ for d in ("bo-cai", "dist"):
         ESI = os.path.join(HERE, "..", "..", d, "AxisSim.xml")
 ESI = os.path.abspath(ESI)
 ETHERCAT_CONVERTER = Guid("{3992C588-7BDB-4A7C-908D-F444808D8CD2}")
-WANTED = ("0004020100020000", "0004020500010000", "0004020600010000")
+WANTED = ("0004020100020000", "0004020500010000", "0004020600010000", "0004020700010000")
 
 
 def missing():

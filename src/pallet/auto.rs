@@ -1090,7 +1090,7 @@ mod tests {
             let mut b = Bus::open(Function::Pallet, &setup);
             let mut p = b.pallet.take().unwrap();
             let mut t = 0.0;
-            let mut run = |b: &mut Bus, p: &mut Station, time: f64| {
+            let mut run = |b: &mut Bus, p: &mut crate::station::Station<Machine>, time: f64| {
                 for _ in 0..(time / 0.01).round() as usize {
                     t += 0.01;
                     p.run(b.slaves.iter_mut().map(|s| &mut s.device).collect(), t);

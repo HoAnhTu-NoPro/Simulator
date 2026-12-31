@@ -13,7 +13,7 @@ Khi PLC đưa drive lên OP, trục tự chuyển về điều khiển bởi PLC
 
 ## Cài đặt
 
-1. Tải [`AxisSim-Setup-0.9.3.exe`](https://github.com/HoAnhTu-NoPro/Simulator/raw/main/bo-cai/AxisSim-Setup-0.9.3.exe) (thư mục `bo-cai` của kho này) rồi mở lên. Bộ cài không cần quyền admin, chép vào `%LOCALAPPDATA%\Programs\AxisSim`.
+1. Tải [`AxisSim-Setup-0.10.0.exe`](https://github.com/HoAnhTu-NoPro/Simulator/raw/main/bo-cai/AxisSim-Setup-0.10.0.exe) (thư mục `bo-cai` của kho này) rồi mở lên. Bộ cài không cần quyền admin, chép vào `%LOCALAPPDATA%\Programs\AxisSim`.
 2. Cập nhật: đóng AxisSim rồi chạy bộ cài bản mới. File cài đặt `axissim.json` được giữ nguyên.
 3. Muốn nối với CODESYS thì cần thêm [Npcap](https://npcap.com). Bộ cài sẽ nhắc nếu máy chưa có.
 
@@ -41,12 +41,12 @@ Project cũ dùng ESI revision 1 vẫn chạy được, nhưng các nút sẽ b�
 
 ## Chọn chức năng và lưu cấu hình
 
-Khi mở, AxisSim hỏi chạy chức năng nào: **Trục riêng lẻ**, **Nội suy 2 trục**, **Robot 3 trục X-Y-Z**, **Tay máy 6 trục** hoặc **Palletizer xếp bao**. Mỗi lần chỉ một chức năng chạy và chỉ các slave của nó trả lời PLC. Bấm **Đổi chức năng** để quay lại (cần dừng PLC trước).
+Khi mở, AxisSim hỏi chạy chức năng nào: **Trục riêng lẻ**, **Nội suy 2 trục**, **Robot 3 trục X-Y-Z**, **Tay máy 6 trục**, **Palletizer xếp bao** hoặc **Pick and place xếp khay**. Mỗi lần chỉ một chức năng chạy và chỉ các slave của nó trả lời PLC. Bấm **Đổi chức năng** để quay lại (cần dừng PLC trước).
 
 - Mỗi chức năng giữ riêng danh sách trục và các ô nhập. Card mạng, nền sáng/tối và cỡ cửa sổ dùng chung.
 - Mọi thay đổi được tự lưu sau khoảng 1 giây vào `axissim.json` cạnh file exe. Vị trí trục, trạng thái nguồn và chế độ chạy tay không được lưu.
 - `axissim.json` của bản cũ được chuyển sang tự động. File hỏng được giữ lại ở `axissim.json.bak`.
-- Muốn mở thẳng một chức năng, tạo shortcut với `axissim.exe --function single`, `--function pair`, `--function robot`, `--function arm` hoặc `--function pallet`.
+- Muốn mở thẳng một chức năng, tạo shortcut với `axissim.exe --function single`, `--function pair`, `--function robot`, `--function arm`, `--function pallet` hoặc `--function pick`.
 - Không mở được hai cửa sổ cùng lúc từ một thư mục, vì cả hai sẽ cùng trả lời một PLC.
 
 ## Nội suy 2 trục
@@ -121,6 +121,38 @@ Nút **Bảng gán biến PLC** liệt kê từng kênh DI, DO với biến mẫ
 - Khi một module I/O mất kết nối, máy dừng với lỗi 4 (lỗi 3 nếu PLC thấy mất trục trước). Nối lại cáp thì master tự đưa slave về OP, nhưng máy vẫn đứng yên tới khi bấm **Xóa lỗi** rồi **Chạy**. Nếu máy vẫn báo lỗi thì bấm **Dọn máy** trước. `PLC_PALLET` cần master tên `EtherCAT_Master_SoftMotion` và các slave có tên như script tạo ra.
 
 `FB_Palletizer` đã được so từng chu kỳ với chu trình trong AxisSim bằng một bộ dịch ST riêng, và project tạo bằng script build được 0 lỗi trên CODESYS 3.5 SP19 Patch 5. Trên CODESYS Control Win, máy đã xếp xong 3 pallet liên tiếp không có mã lỗi: pallet đầu 147 giây, các pallet sau khoảng 121 giây. Đứt cáp trước từng module I/O thì máy dừng sau khoảng 40 đến 56 ms và chạy tiếp được sau khi nối lại.
+
+## Pick and place xếp khay
+
+![Máy pick and place đang xếp khay](docs/pick-and-place.png)
+
+Cụm gantry ba trục servo X-Y-Z với một giác hút chân không: gắp phôi 80 x 80 x 50 mm ở cuối băng cấp phôi, đặt vào khay 4 x 3 ô trên băng khay. Phôi lỗi được cảm biến màu nhận ra và thả vào thùng. Khay được chặn lại, kẹp giữ khi xếp, đầy thì đi ra và khay rỗng kế tiếp vào.
+
+- **Tự chạy:** bấm **Chạy**, máy chạy cả chu trình mà không cần PLC. Với cài đặt mặc định, mỗi khay 12 phôi mất khoảng 55 giây. **Tay:** bật tắt từng tín hiệu ra và chạy từng trục.
+- **Dạy điểm:** chọn **Tay**, chạy đầu hút tới chỗ cần, rồi bấm **Lấy vị trí hiện tại** ở điểm gắp, ô khay đầu tiên hoặc thùng phôi lỗi. Cũng có thể gõ thẳng số. Các ô còn lại được tính từ số cột, số hàng và bước ô.
+- **Tốc độ và nhịp:** tốc độ, gia tốc của X-Y và của Z, thời gian hút, nhịp cấp phôi, tốc độ băng cấp phôi, tỉ lệ phôi lỗi.
+- **Giả lập sự cố:** hết phôi, hết khay, mất khí nén, hở chân không, hỏng mắt thần, lỗi drive, đứt cáp trước từng trục hoặc từng module I/O.
+- **Va chạm:** đầu hút hoặc phôi đâm vào vật bên dưới, phôi rơi, phôi đặt lệch ô thì máy dừng và báo lý do. Bấm **Dọn máy**, **Xóa lỗi** rồi **Chạy** lại.
+
+### Mạng EtherCAT của máy pick and place
+
+| Slave | Thiết bị | Việc |
+|---|---|---|
+| 1 đến 3 | `AXISSIM-L1` | Trục X (600 mm), Y (1000 mm), Z (350 mm, dương là đi xuống) |
+| 4 | `AXISSIM-PNP` | Tủ điều khiển: nút bấm, đèn, công thức, trạng thái |
+| 5 | `AXISSIM-IO16` | `IO_Gap`: băng cấp phôi, cảm biến phôi, chân không |
+| 6 | `AXISSIM-IO16` | `IO_Khay`: băng khay, chặn khay, kẹp khay |
+
+Cả ba trục dùng 10000 xung cho 1 mm, encoder tuyệt đối nên không cần về home. Cài lại `AxisSim.xml` để CODESYS có slave `AXISSIM-PNP`.
+
+### Chương trình CODESYS của máy pick and place
+
+- `ST_VaoPick`, `ST_RaPick`, `ST_CongThucPick`, `ST_TrangThaiPick`, `GVL_Pick`, `FB_PickPlace` (chu trình), `PLC_PICK` (chạy ba trục), cùng `FB_TrucTay`, `ST_LenhTay`, `ST_TrangThaiTay`. Gọi `PLC_PICK` trong EtherCAT_Task. Tên ba trục SoftMotion: `Truc_X`, `Truc_Y`, `Truc_Z`.
+- Script tạo sẵn project: chạy `01_cai_esi.py` rồi `03_tao_pick_place.py` trong `codesys/tao-project/`.
+- Mã lỗi: 1 dừng khẩn cấp, 2 va chạm, 3 trục servo chưa sẵn sàng, 4 mất kết nối với một module I/O, 10 không hút được phôi, 20 / 30 quá thời gian ở đầu gắp / trạm khay.
+- Khi mất module I/O, máy dừng và chạy lại theo cùng cách với palletizer.
+
+`FB_PickPlace` đã được so từng chu kỳ với chu trình trong AxisSim bằng một bộ dịch ST riêng (khoảng 550.000 chu kỳ, đủ mọi bước, có dừng giữa chừng và sự cố). Chương trình này và script tạo project **chưa chạy trên CODESYS thật**.
 
 ## Nối với CODESYS
 

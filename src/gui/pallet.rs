@@ -1,7 +1,7 @@
 //! The palletizer: its picture in space, and its panel on the right.
 
-mod raster;
-mod scene;
+pub(super) mod raster;
+pub(super) mod scene;
 
 use super::robot::Camera;
 use super::*;
@@ -9,6 +9,7 @@ use crate::pallet::{
     Bits, Cylinders, Faults, HOIST_X, INPUTS, In, LAYER_MID_Y, MAGAZINE, MODULES, Machine, OUTPUTS, Out, Pallet, STATIONS, Source, Status, error_text, step_text,
 };
 use crate::path::Point;
+use crate::station::{Plant, Station};
 use raster::{Raster, Side};
 use scene::{BOUNDS, Scene, Shown};
 use std::collections::VecDeque;
@@ -16,7 +17,7 @@ use std::collections::VecDeque;
 /// Whether the operator panel and each I/O module are reachable, and their states.
 pub fn links(bus: &Bus) -> Vec<(bool, u8)> {
     let first = bus.slaves.len();
-    let states = bus.pallet.iter().map(|s| s.state).chain(bus.remotes.iter().map(|s| s.state));
+    let states = bus.pallet.iter().map(|s| s.state).chain(bus.pick.iter().map(|s| s.state)).chain(bus.remotes.iter().map(|s| s.state));
     states.enumerate().map(|(k, state)| (bus.online > first + k, state)).collect()
 }
 
@@ -32,25 +33,17 @@ const LOADED: f64 = LAYER_MID_Y + 540.0;
 /// What the window remembers of the picture between two frames; nothing of it
 /// goes into the settings.
 struct Picture {
-    raster: Raster,
-    sides: Vec<Side>,
-    texture: Option<egui::TextureHandle>,
+    canvas: Canvas,
     /// Everything that the last drawing depended on.
     key: Option<Key>,
     /// Point in the middle of the picture.
     focus: Point,
-    /// Time that one drawing takes, in ms, the number of drawings that it was
-    /// taken from, and whether edges are smoothed.
-    cost: f32,
-    drawn: u32,
-    smooth: bool,
     names: bool,
     forklift: f64,
     carried: Option<Pallet>,
     /// The pallet at the end of the outfeed and the number taken, as last seen.
     last: (Option<Pallet>, u32),
-    /// Bags that had come in at some times, to count them per minute.
-    fed: VecDeque<(f64, u32)>,
+    fed: Rate,
 }
 
 #[derive(PartialEq)]
@@ -73,19 +66,14 @@ type Shared = Arc<Mutex<Picture>>;
 impl Picture {
     fn new(zoom: f32) -> Picture {
         Picture {
-            raster: Raster::new(),
-            sides: Vec::new(),
-            texture: None,
+            canvas: Canvas::new(),
             key: None,
             focus: if zoom > 1.8 { TOWER } else { WHOLE },
-            cost: 0.0,
-            drawn: 0,
-            smooth: true,
             names: false,
             forklift: PARKED,
             carried: None,
             last: (None, 0),
-            fed: VecDeque::new(),
+            fed: Rate::default(),
         }
     }
 
@@ -107,19 +95,26 @@ impl Picture {
             self.carried = None;
         }
     }
+}
 
-    /// Bags per minute over the last minute, once there is enough to count.
-    fn rate(&mut self, t: f64, fed: u32) -> Option<f64> {
-        if self.fed.back().is_none_or(|l| l.1 != fed) {
-            if self.fed.back().is_some_and(|l| l.1 > fed) {
-                self.fed.clear();
+/// How many of something had come at some times, to count them per minute.
+#[derive(Default)]
+pub struct Rate(VecDeque<(f64, u32)>);
+
+impl Rate {
+    /// Per minute over the last minute, once there is enough to count.
+    pub fn count(&mut self, t: f64, now: u32) -> Option<f64> {
+        let list = &mut self.0;
+        if list.back().is_none_or(|l| l.1 != now) {
+            if list.back().is_some_and(|l| l.1 > now) {
+                list.clear();
             }
-            self.fed.push_back((t, fed));
+            list.push_back((t, now));
         }
-        while self.fed.front().is_some_and(|f| f.0 < t - 60.0) {
-            self.fed.pop_front();
+        while list.front().is_some_and(|f| f.0 < t - 60.0) {
+            list.pop_front();
         }
-        let (first, last) = (self.fed.front()?, self.fed.back()?);
+        let (first, last) = (list.front()?, list.back()?);
         // A standing machine shows how the number falls, not its last speed.
         let end = if t - last.0 > 10.0 { t } else { last.0 };
         (last.1 > first.1 + 1).then(|| (last.1 - first.1) as f64 / (end - first.0).max(1.0) * 60.0)
@@ -182,7 +177,7 @@ impl App {
         let height = (ui.available_height() - strip).max(200.0);
         let (rect, response) = ui.allocate_exact_size(vec2(ui.available_width(), height), Sense::click_and_drag());
         let fit = |zoom: f32| (rect.width() as f64 / 14000.0).min(rect.height() as f64 / 7000.0) * zoom as f64;
-        move_view(ui, &response, &mut recipe.camera, &mut picture.focus, fit);
+        move_view(ui, &response, &mut recipe.camera, &mut picture.focus, BOUNDS, fit);
         let [yaw, pitch, zoom] = recipe.camera;
         let camera = Camera::look([yaw, pitch], rect, picture.focus, fit(zoom));
 
@@ -200,38 +195,30 @@ impl App {
             modules: std::array::from_fn(|k| s.links.get(k + 1).map_or((false, false), |l| (l.0, l.1 == esc::AL_OP))),
         };
         picture.render(ui, rect, &camera, recipe.camera, &shown);
-        if let Some(texture) = &picture.texture {
+        if let Some(texture) = &picture.canvas.texture {
             egui::Image::new((texture.id(), rect.size())).paint_at(ui, rect);
         }
         let p = ui.painter().with_clip_rect(rect);
         p.rect_stroke(rect, 0.0, Stroke::new(1.0, c.rail), egui::StrokeKind::Inside);
         if picture.names {
-            part_names(&p, rect, &camera, &shown, &c);
+            part_names(&p, rect, &camera, scene::names(&shown), &c);
         }
         if let Some(crash) = s.machine.crash {
-            let bar = Rect::from_min_size(rect.min, vec2(rect.width(), 44.0));
-            p.rect_filled(bar, 0.0, CRITICAL);
-            let mut clear = false;
-            ui.new_child(egui::UiBuilder::new().max_rect(bar.shrink2(vec2(12.0, 6.0)))).with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                clear = ui.button("Dọn máy").on_hover_text("Lấy hết bao và pallet ra khỏi máy").clicked();
-                ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
-                    let size = if wide { 15.0 } else { 13.0 };
-                    ui.add(egui::Label::new(RichText::new(crash.text()).font(semibold(size)).color(Color32::WHITE)).wrap());
-                });
-            });
-            if clear && let Some(p) = &mut self.bus.lock().pallet {
+            if crash_bar(ui, rect, crash.text(), "Lấy hết bao và pallet ra khỏi máy", wide)
+                && let Some(p) = &mut self.bus.lock().pallet
+            {
                 p.device.machine.clear();
             }
         }
         ui.add_space(2.0);
-        let rate = picture.rate(t, s.machine.fed);
+        let rate = picture.fed.count(t, s.machine.fed);
         status_strip(ui, s, recipe.layers, rate, wide);
     }
 
     fn pallet_details(&mut self, ui: &mut Ui, v: &[View], s: &State) {
         self.run_section(ui, v, s);
         self.recipe_section(ui, s);
-        section(ui, "Trục servo", true, |ui| self.axis_section(ui, v, s));
+        section(ui, "Trục servo", true, |ui| self.axis_section(ui, v, s.source));
         section(ui, "Tín hiệu I/O", false, |ui| self.signal_section(ui, s));
         section(ui, "Giả lập sự cố", false, |ui| self.fault_section(ui, v, s));
         if ui.add_sized([ui.available_width(), ROW], egui::Button::new("Bảng gán biến PLC")).clicked() {
@@ -240,7 +227,6 @@ impl App {
     }
 
     fn run_section(&mut self, ui: &mut Ui, v: &[View], s: &State) {
-        let c = colors(ui);
         let (color, text): (_, String) = match (s.machine.crash, s.status.error) {
             (Some(_), _) => (CRITICAL, "Máy bị va chạm. Hãy bấm Dọn máy.".into()),
             _ if s.machine.faults.estop => (CRITICAL, "Đang dừng khẩn cấp".into()),
@@ -254,59 +240,22 @@ impl App {
         let mut bus = self.bus.lock();
         let Bus { slaves, pallet: Some(station), .. } = &mut *bus else { return };
         let station = &mut station.device;
-        group(ui, |ui| {
-            ui.label(RichText::new("Điều khiển").font(semibold(14.0)));
-            if s.source == Source::Plc {
-                ui.label("PLC đang điều khiển máy. Các nút dưới đây là tín hiệu vào của PLC.");
-            } else {
-                let mut auto = s.source == Source::Auto;
-                segments(ui, &mut auto, &[(true, "Tự chạy"), (false, "Tay")]);
-                if auto != (s.source == Source::Auto) {
-                    station.set_auto(auto);
-                    // Axes that no PLC drives are ready for the panel at once.
-                    for (d, _) in slaves.iter_mut().zip(v).filter(|(_, a)| !auto && a.al != esc::AL_OP) {
-                        d.device.manual_stop();
-                        d.device.set_manual(true);
-                    }
-                }
-            }
-            ui.horizontal(|ui| {
-                dot(ui, color);
-                ui.add(egui::Label::new(text).wrap());
-            });
-            ui.add_enabled_ui(s.source != Source::Manual, |ui| {
-                let w = share(ui, 3);
-                ui.horizontal(|ui| {
-                    let start = egui::Button::new(RichText::new("Chạy").color(ON_PRIMARY)).fill(PRIMARY);
-                    let stop = egui::Button::new(RichText::new("Dừng").color(Color32::WHITE)).fill(CRITICAL);
-                    for (b, i) in [(start, In::Start), (stop, In::Stop), (egui::Button::new("Xóa lỗi"), In::Reset)] {
-                        if ui.add_sized([w, 32.0], b).clicked() {
-                            station.click(i);
-                        }
-                    }
-                });
-            });
-            let on = s.machine.faults.estop;
-            let text = if on { "Nhả dừng khẩn cấp" } else { "Dừng khẩn cấp" };
-            let red = if ui.visuals().dark_mode { Color32::from_rgb(0xFF, 0x74, 0x70) } else { CRITICAL };
-            let mut b = egui::Button::new(RichText::new(text).font(semibold(14.0)).color(if on { Color32::WHITE } else { red })).stroke(Stroke::new(1.5, CRITICAL));
-            if on {
-                b = b.fill(CRITICAL);
-            }
-            if ui.add_sized([ui.available_width(), 32.0], b).clicked() {
-                station.machine.faults.estop = !on;
-            }
-            if s.source == Source::Auto && s.status.error != 0 && s.machine.crash.is_none() && !on {
-                ui.label(RichText::new("Bấm Xóa lỗi rồi bấm Chạy").small().color(c.ink2));
-            }
-            // Bags that got lost behind the program's back can only be taken out.
-            if !matches!(s.status.error, 0 | crate::pallet::ERR_CRASH) && s.machine.crash.is_none() && !on {
-                let b = egui::Button::new("Dọn máy");
-                if ui.add_sized([ui.available_width(), ROW], b).on_hover_text("Lấy hết bao và pallet ra khỏi máy, khi xóa lỗi rồi mà máy vẫn báo lỗi lại").clicked() {
-                    station.machine.clear();
-                }
-            }
-        });
+        let run = Run {
+            source: s.source,
+            crashed: s.machine.crash.is_some(),
+            estop: s.machine.faults.estop,
+            error: s.status.error,
+            color,
+            text,
+            clear: "Lấy hết bao và pallet ra khỏi máy, khi xóa lỗi rồi mà máy vẫn báo lỗi lại",
+        };
+        let pressed = run_panel(ui, station, slaves, v, run);
+        if pressed.estop {
+            station.machine.faults.estop ^= true;
+        }
+        if pressed.clear {
+            station.machine.clear();
+        }
     }
 
     fn recipe_section(&mut self, ui: &mut Ui, s: &State) {
@@ -343,7 +292,7 @@ impl App {
         debug_assert!(r.check().is_ok());
     }
 
-    fn axis_section(&mut self, ui: &mut Ui, v: &[View], s: &State) {
+    pub(super) fn axis_section(&mut self, ui: &mut Ui, v: &[View], source: Source) {
         let c = colors(ui);
         for (i, a) in v.iter().enumerate() {
             if axis_row(ui, a, i == self.work.selected).on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
@@ -353,7 +302,7 @@ impl App {
         let i = self.work.selected;
         let Some(a) = v.get(i) else { return };
         let plc = a.al == esc::AL_OP && !a.manual;
-        if s.source == Source::Auto {
+        if source == Source::Auto {
             ui.label(RichText::new("Chương trình tự cấp nguồn và chạy cả ba trục. Chọn Tay để tự chạy từng trục.").small().color(c.ink2));
             return;
         }
@@ -445,37 +394,19 @@ impl App {
     }
 
     fn signal_section(&mut self, ui: &mut Ui, s: &State) {
-        let c = colors(ui);
-        ui.spacing_mut().item_spacing.y = 1.0;
-        let by_hand = s.source == Source::Manual;
-        let hint = if by_hand { "Bấm tín hiệu ra (DO) để bật tắt" } else { "Chọn Tay để tự bật tắt tín hiệu ra (DO)" };
-        ui.label(RichText::new(hint).small().color(c.ink2));
         let panel = (["Tủ điều khiển", "AXISSIM-PAL"], &PANEL_IN[..], &PANEL_OUT[..]);
-        let modules = MODULES.iter().map(|m| ([m.place, m.name], m.inputs, m.outputs));
-        for (k, ([place, slave], inputs, outputs)) in std::iter::once(panel).chain(modules).enumerate() {
-            let (online, al) = s.links[k];
-            ui.add_space(6.0);
-            ui.horizontal(|ui| {
-                dot(ui, if !online { CRITICAL } else if al == esc::AL_OP { GOOD } else { Color32::GRAY });
-                ui.label(RichText::new(place).font(semibold(13.0)));
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    let state = if online { al_text(al) } else { "mất cáp" };
-                    ui.label(RichText::new(format!("{slave}, {state}")).small().color(c.ink2));
-                });
-            });
-            for (n, i) in (1..).zip(inputs) {
-                let channel = if k == 0 { sii::PALLET_TX[n - 1].name.into() } else { format!("DI {n}") };
-                signal(ui, s.inputs.input(*i), i.name(), &channel, false);
-            }
-            for (n, o) in (1..).zip(outputs) {
-                let on = s.outputs.output(*o);
-                let channel = if k == 0 { sii::PALLET_RX[n - 1].name.into() } else { format!("DO {n}") };
-                if signal(ui, on, o.name(), &channel, by_hand)
-                    && let Some(p) = &mut self.bus.lock().pallet
-                {
-                    p.device.switch(*o, !on);
-                }
-            }
+        let stations = std::iter::once(panel).chain(MODULES.iter().map(|m| ([m.place, m.name], m.inputs, m.outputs)));
+        let stations = stations.map(|(title, i, o)| Signals {
+            title,
+            inputs: i.iter().map(|i| (i.name(), s.inputs.input(*i))).collect(),
+            outputs: o.iter().map(|o| (o.name(), s.outputs.output(*o))).collect(),
+        });
+        let by_hand = s.source == Source::Manual;
+        if let Some((k, n)) = signal_list(ui, stations.collect(), &s.links, by_hand, [sii::PALLET_TX, sii::PALLET_RX])
+            && let Some(p) = &mut self.bus.lock().pallet
+        {
+            let o = if k == 0 { PANEL_OUT[n] } else { MODULES[k - 1].outputs[n] };
+            p.device.switch(o, !s.outputs.output(o));
         }
     }
 
@@ -550,10 +481,33 @@ impl Picture {
             height: shown.bag_height,
             modules: shown.modules,
         };
-        if self.texture.is_some() && self.key.as_ref() == Some(&key) {
+        if self.canvas.texture.is_some() && self.key.as_ref() == Some(&key) {
             return;
         }
         self.key = Some(key);
+        self.canvas.draw(ui, rect, camera, shown.dark, |scene| scene.build(shown));
+    }
+}
+
+/// Picture of a machine that is only drawn anew when something changed.
+pub struct Canvas {
+    raster: Raster,
+    sides: Vec<Side>,
+    pub texture: Option<egui::TextureHandle>,
+    /// Time that one drawing takes, in ms, the number of drawings that it was
+    /// taken from, and whether edges are smoothed.
+    cost: f32,
+    drawn: u32,
+    smooth: bool,
+}
+
+impl Canvas {
+    pub fn new() -> Canvas {
+        Canvas { raster: Raster::new(), sides: Vec::new(), texture: None, cost: 0.0, drawn: 0, smooth: true }
+    }
+
+    pub fn draw(&mut self, ui: &Ui, rect: Rect, camera: &Camera, dark: bool, build: impl FnOnce(&mut Scene)) {
+        let points = ui.pixels_per_point();
         let began = Instant::now();
         // Very large windows are drawn coarser, and a slow computer gives up
         // the smooth edges first.
@@ -562,12 +516,12 @@ impl Picture {
         let fine = if self.smooth && pixels < 1.6e6 { 2 } else { 1 };
         let size = [rect.width(), rect.height()].map(|x| ((x * points * coarse).round() as usize).max(1));
         let mut scene = Scene::new(camera, [rect.left(), rect.top()], points * coarse * fine as f32, std::mem::take(&mut self.sides));
-        scene.build(shown);
+        build(&mut scene);
         self.sides = scene.sides;
-        let image = self.raster.draw(&self.sides, size, fine, scene::ground(shown.dark));
+        let image = self.raster.draw(&self.sides, size, fine, scene::ground(dark));
         match &mut self.texture {
             Some(t) => t.set(image, egui::TextureOptions::LINEAR),
-            None => self.texture = Some(ui.ctx().load_texture("palletizer", image, egui::TextureOptions::LINEAR)),
+            None => self.texture = Some(ui.ctx().load_texture("machine", image, egui::TextureOptions::LINEAR)),
         }
         let took = began.elapsed().as_secs_f32() * 1000.0;
         self.drawn += 1;
@@ -579,12 +533,12 @@ impl Picture {
 }
 
 /// Turns with the left button, shifts with the right one, zooms at the pointer.
-fn move_view(ui: &Ui, response: &egui::Response, camera: &mut [f32; 3], focus: &mut Point, fit: impl Fn(f32) -> f64) {
+pub fn move_view(ui: &Ui, response: &egui::Response, camera: &mut [f32; 3], focus: &mut Point, bounds: (Point, Point), fit: impl Fn(f32) -> f64) {
     let shift = |focus: &mut Point, camera: &[f32; 3], d: egui::Vec2, by: f64| {
         let c = Camera::look([camera[0], camera[1]], response.rect, *focus, 1.0);
         for i in 0..3 {
             let to = focus[i] + (c.right[i] * d.x as f64 - c.up[i] * d.y as f64) * by;
-            focus[i] = to.clamp(BOUNDS.0[i] - 500.0, BOUNDS.1[i] + 500.0);
+            focus[i] = to.clamp(bounds.0[i] - 500.0, bounds.1[i] + 500.0);
         }
     };
     let d = response.drag_delta();
@@ -605,8 +559,8 @@ fn move_view(ui: &Ui, response: &egui::Response, camera: &mut [f32; 3], focus: &
 }
 
 /// Names beside the parts, moved apart until none covers another.
-fn part_names(p: &egui::Painter, rect: Rect, camera: &Camera, shown: &Shown, c: &Colors) {
-    let mut list: Vec<_> = scene::names(shown).into_iter().map(|(at, text)| (camera.at(at), text)).filter(|(at, _)| rect.shrink(4.0).contains(*at)).collect();
+pub fn part_names(p: &egui::Painter, rect: Rect, camera: &Camera, names: Vec<(Point, &'static str)>, c: &Colors) {
+    let mut list: Vec<_> = names.into_iter().map(|(at, text)| (camera.at(at), text)).filter(|(at, _)| rect.shrink(4.0).contains(*at)).collect();
     list.sort_by(|a, b| a.0.y.total_cmp(&b.0.y));
     let mut placed: Vec<Rect> = Vec::new();
     for (at, text) in list {
@@ -631,7 +585,6 @@ fn part_names(p: &egui::Painter, rect: Rect, camera: &Camera, shown: &Shown, c: 
 
 /// Counters, and the step of each station.
 fn status_strip(ui: &mut Ui, s: &State, layers: u32, rate: Option<f64>, wide: bool) {
-    let c = colors(ui);
     ui.spacing_mut().item_spacing = vec2(8.0, 6.0);
     let t = &s.status;
     let counters = [
@@ -640,7 +593,16 @@ fn status_strip(ui: &mut Ui, s: &State, layers: u32, rate: Option<f64>, wide: bo
         ("Pallet xong", t.pallets.to_string()),
         ("Bao/phút", rate.map_or("0".into(), |r| format!("{r:.1}"))),
     ];
-    let w = share(ui, 4);
+    counter_line(ui, &counters);
+    let by_hand = s.source == Source::Manual;
+    let steps: Vec<_> = (0..4).map(|k| (STATIONS[k], t.step[k] != 0, step_text(k, t.step[k]))).collect();
+    station_boxes(ui, &steps, t.running, by_hand, if wide { 4 } else { 2 });
+}
+
+/// Names with their numbers in one line.
+pub fn counter_line(ui: &mut Ui, counters: &[(&str, String)]) {
+    let c = colors(ui);
+    let w = share(ui, counters.len());
     ui.horizontal(|ui| {
         for (name, value) in counters {
             let (r, _) = ui.allocate_exact_size(vec2(w, 26.0), Sense::hover());
@@ -649,21 +611,23 @@ fn status_strip(ui: &mut Ui, s: &State, layers: u32, rate: Option<f64>, wide: bo
             p.text(pos2(n.right() + 7.0, r.center().y), Align2::LEFT_CENTER, value, semibold(17.0), c.ink);
         }
     });
-    let columns = if wide { 4 } else { 2 };
+}
+
+/// A box for each station with its name, whether it is at work, and its step.
+pub fn station_boxes(ui: &mut Ui, steps: &[(&str, bool, &str)], running: bool, by_hand: bool, columns: usize) {
+    let c = colors(ui);
     let w = share(ui, columns);
-    let stations: Vec<usize> = (0..4).collect();
-    for row in stations.chunks(columns) {
+    for row in steps.chunks(columns) {
         ui.horizontal(|ui| {
-            for &k in row {
+            for (name, active, text) in row {
                 let (r, _) = ui.allocate_exact_size(vec2(w, 56.0), Sense::hover());
                 let p = ui.painter_at(r);
                 p.rect(r, 2.0, c.surface, Stroke::new(1.0, c.rail), egui::StrokeKind::Inside);
                 let inner = r.shrink2(vec2(9.0, 4.0));
-                let by_hand = s.source == Source::Manual;
-                let busy = t.running && !by_hand;
-                p.text(inner.left_top(), Align2::LEFT_TOP, STATIONS[k], FontId::proportional(12.0), c.ink2);
-                p.circle_filled(pos2(inner.right() - 4.0, inner.top() + 8.0), 3.5, if busy && t.step[k] != 0 { GOOD } else { c.rail });
-                let text = if by_hand { "Đang chạy tay" } else { step_text(k, t.step[k]) };
+                let busy = running && !by_hand;
+                p.text(inner.left_top(), Align2::LEFT_TOP, name, FontId::proportional(12.0), c.ink2);
+                p.circle_filled(pos2(inner.right() - 4.0, inner.top() + 8.0), 3.5, if busy && *active { GOOD } else { c.rail });
+                let text = if by_hand { "Đang chạy tay" } else { text };
                 let galley = p.layout(text.into(), FontId::proportional(13.0), if busy { c.ink } else { c.ink2 }, inner.width());
                 p.galley(inner.left_top() + vec2(0.0, 16.0), galley, c.ink);
             }
@@ -671,8 +635,137 @@ fn status_strip(ui: &mut Ui, s: &State, layers: u32, rate: Option<f64>, wide: bo
     }
 }
 
+/// Red bar over the picture after a crash; true when the machine shall be cleared.
+pub fn crash_bar(ui: &mut Ui, rect: Rect, text: &str, hint: &str, wide: bool) -> bool {
+    let bar = Rect::from_min_size(rect.min, vec2(rect.width(), 44.0));
+    ui.painter().with_clip_rect(rect).rect_filled(bar, 0.0, CRITICAL);
+    let mut clear = false;
+    ui.new_child(egui::UiBuilder::new().max_rect(bar.shrink2(vec2(12.0, 6.0)))).with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+        clear = ui.button("Dọn máy").on_hover_text(hint).clicked();
+        ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
+            let size = if wide { 15.0 } else { 13.0 };
+            ui.add(egui::Label::new(RichText::new(text).font(semibold(size)).color(Color32::WHITE)).wrap());
+        });
+    });
+    clear
+}
+
+/// What the upper part of the panel shows of a machine.
+pub struct Run {
+    pub source: Source,
+    pub crashed: bool,
+    pub estop: bool,
+    pub error: u16,
+    pub color: Color32,
+    pub text: String,
+    /// Explains the button that clears the machine.
+    pub clear: &'static str,
+}
+
+#[derive(Default)]
+pub struct Pressed {
+    pub estop: bool,
+    pub clear: bool,
+}
+
+/// Who runs the machine, and its buttons. The caller acts on what was pressed.
+pub fn run_panel<P: Plant>(ui: &mut Ui, station: &mut Station<P>, slaves: &mut [esc::Slave<drive::Drive>], v: &[View], s: Run) -> Pressed {
+    let c = colors(ui);
+    let mut pressed = Pressed::default();
+    group(ui, |ui| {
+        ui.label(RichText::new("Điều khiển").font(semibold(14.0)));
+        if s.source == Source::Plc {
+            ui.label("PLC đang điều khiển máy. Các nút dưới đây là tín hiệu vào của PLC.");
+        } else {
+            let mut auto = s.source == Source::Auto;
+            segments(ui, &mut auto, &[(true, "Tự chạy"), (false, "Tay")]);
+            if auto != (s.source == Source::Auto) {
+                station.set_auto(auto);
+                // Axes that no PLC drives are ready for the panel at once.
+                for (d, _) in slaves.iter_mut().zip(v).filter(|(_, a)| !auto && a.al != esc::AL_OP) {
+                    d.device.manual_stop();
+                    d.device.set_manual(true);
+                }
+            }
+        }
+        ui.horizontal(|ui| {
+            dot(ui, s.color);
+            ui.add(egui::Label::new(s.text).wrap());
+        });
+        ui.add_enabled_ui(s.source != Source::Manual, |ui| {
+            let w = share(ui, 3);
+            ui.horizontal(|ui| {
+                let start = egui::Button::new(RichText::new("Chạy").color(ON_PRIMARY)).fill(PRIMARY);
+                let stop = egui::Button::new(RichText::new("Dừng").color(Color32::WHITE)).fill(CRITICAL);
+                for (b, i) in [(start, In::Start), (stop, In::Stop), (egui::Button::new("Xóa lỗi"), In::Reset)] {
+                    if ui.add_sized([w, 32.0], b).clicked() {
+                        station.click(i);
+                    }
+                }
+            });
+        });
+        let on = s.estop;
+        let text = if on { "Nhả dừng khẩn cấp" } else { "Dừng khẩn cấp" };
+        let red = if ui.visuals().dark_mode { Color32::from_rgb(0xFF, 0x74, 0x70) } else { CRITICAL };
+        let mut b = egui::Button::new(RichText::new(text).font(semibold(14.0)).color(if on { Color32::WHITE } else { red })).stroke(Stroke::new(1.5, CRITICAL));
+        if on {
+            b = b.fill(CRITICAL);
+        }
+        pressed.estop = ui.add_sized([ui.available_width(), 32.0], b).clicked();
+        if s.source == Source::Auto && s.error != 0 && !s.crashed && !on {
+            ui.label(RichText::new("Bấm Xóa lỗi rồi bấm Chạy").small().color(c.ink2));
+        }
+        // What got lost behind the program's back can only be taken out.
+        if !matches!(s.error, 0 | crate::pallet::ERR_CRASH) && !s.crashed && !on {
+            let b = egui::Button::new("Dọn máy");
+            pressed.clear = ui.add_sized([ui.available_width(), ROW], b).on_hover_text(s.clear).clicked();
+        }
+    });
+    pressed
+}
+
+/// The channels of one slave with their states.
+pub struct Signals {
+    /// Place and name of the slave.
+    pub title: [&'static str; 2],
+    pub inputs: Vec<(&'static str, bool)>,
+    pub outputs: Vec<(&'static str, bool)>,
+}
+
+/// Lists the operator panel, whose channels `names` tells, and the modules. Returns
+/// the slave and the number of an output that was switched.
+pub fn signal_list(ui: &mut Ui, stations: Vec<Signals>, links: &[(bool, u8)], by_hand: bool, names: [&[sii::PdoEntry]; 2]) -> Option<(usize, usize)> {
+    let c = colors(ui);
+    let mut switched = None;
+    ui.spacing_mut().item_spacing.y = 1.0;
+    let hint = if by_hand { "Bấm tín hiệu ra (DO) để bật tắt" } else { "Chọn Tay để tự bật tắt tín hiệu ra (DO)" };
+    ui.label(RichText::new(hint).small().color(c.ink2));
+    for (k, (s, (online, al))) in stations.into_iter().zip(links).enumerate() {
+        let [place, slave] = s.title;
+        ui.add_space(6.0);
+        ui.horizontal(|ui| {
+            dot(ui, if !online { CRITICAL } else if *al == esc::AL_OP { GOOD } else { Color32::GRAY });
+            ui.label(RichText::new(place).font(semibold(13.0)));
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                let state = if *online { al_text(*al) } else { "mất cáp" };
+                ui.label(RichText::new(format!("{slave}, {state}")).small().color(c.ink2));
+            });
+        });
+        let channel = |list: usize, n: usize| if k == 0 { names[list][n].name.to_string() } else { format!("{} {}", ["DI", "DO"][list], n + 1) };
+        for (n, (name, on)) in s.inputs.into_iter().enumerate() {
+            signal(ui, on, name, &channel(0, n), false);
+        }
+        for (n, (name, on)) in s.outputs.into_iter().enumerate() {
+            if signal(ui, on, name, &channel(1, n), by_hand) {
+                switched = Some((k, n));
+            }
+        }
+    }
+    switched
+}
+
 /// A framed part of the panel that folds up.
-fn section(ui: &mut Ui, title: &str, open: bool, add: impl FnOnce(&mut Ui)) {
+pub fn section(ui: &mut Ui, title: &str, open: bool, add: impl FnOnce(&mut Ui)) {
     group(ui, |ui| {
         egui::CollapsingHeader::new(RichText::new(title).font(semibold(14.0))).default_open(open).show_unindented(ui, add);
     });
@@ -810,45 +903,63 @@ fn output_variable(o: Out) -> (&'static str, &'static str) {
 }
 
 /// Which slave the table of variables shows: the panel, then the modules.
-fn chosen() -> egui::Id {
-    egui::Id::unique("palletizer slave")
+pub fn chosen(ui: &Ui) -> usize {
+    ui.data(|d| d.get_temp(chosen_id())).unwrap_or(0)
+}
+
+fn chosen_id() -> egui::Id {
+    egui::Id::unique("machine slave")
 }
 
 /// Heading, slave and rows of the table for the chosen slave.
 pub fn variables(ui: &Ui, bus: &Bus) -> Option<(String, String, Vec<Row>)> {
-    let k: usize = ui.data(|d| d.get_temp(chosen())).unwrap_or(0);
-    let row = |d: &dyn Fn(u32) -> i64, e: &'static sii::PdoEntry, n| (e, n, d(e.key()));
-    let value = |d: &dyn Device, key: u32| d.read(key).map_or(0, |b| od::decode((key >> 8) as u16, &b));
+    let device = &bus.pallet.as_ref()?.device;
+    let names = PANEL_IN.map(input_variable).into_iter().chain(VARIABLES[INPUTS.len()..FIRST_OUT].iter().copied());
+    let names = names.chain(PANEL_OUT.map(output_variable)).chain(VARIABLES[FIRST_REPORT..].iter().copied());
+    let modules = MODULES.iter().map(|m| {
+        let names = [m.inputs.iter().map(|i| input_variable(*i)).collect(), m.outputs.iter().map(|o| output_variable(*o)).collect()];
+        (m.name, m.place, names)
+    });
+    variable_rows(chosen(ui), bus, device, "AXISSIM-PAL", [sii::PALLET_TX, sii::PALLET_RX], names.collect(), modules.collect())
+}
+
+type Names = Vec<(&'static str, &'static str)>;
+
+/// The table for slave `k` of a machine: the panel `device` with its entries and
+/// their variables, then the modules by name, place, inputs and outputs.
+pub fn variable_rows(
+    k: usize,
+    bus: &Bus,
+    device: &dyn Device,
+    panel: &str,
+    entries: [&'static [sii::PdoEntry]; 2],
+    names: Names,
+    modules: Vec<(&str, &str, [Names; 2])>,
+) -> Option<(String, String, Vec<Row>)> {
+    let row = |d: &dyn Device, (e, n): (&'static sii::PdoEntry, _)| (e, n, d.read(e.key()).map_or(0, |b| od::decode(e.index, &b)));
     if k == 0 {
-        let d = &bus.pallet.as_ref()?.device;
-        let read = |key| value(d, key);
-        let used = |list: &'static [sii::PdoEntry]| list.iter().filter(|e| e.index != 0);
-        let names = PANEL_IN.map(input_variable).into_iter().chain(VARIABLES[INPUTS.len()..FIRST_OUT].iter().copied());
-        let names = names.chain(PANEL_OUT.map(output_variable)).chain(VARIABLES[FIRST_REPORT..].iter().copied());
-        let list = used(sii::PALLET_TX).chain(used(sii::PALLET_RX)).zip(names).map(|(e, n)| row(&read, e, n)).collect();
-        return Some(("Biến PLC của tủ điều khiển".into(), "slave AXISSIM-PAL".into(), list));
+        let used = entries.into_iter().flatten().filter(|e| e.index != 0);
+        let list = used.zip(names).map(|r| row(device, r)).collect();
+        return Some(("Biến PLC của tủ điều khiển".into(), format!("slave {panel}"), list));
     }
     let d = &bus.remotes.get(k - 1)?.device;
-    let read = |key| value(d, key);
-    let m = d.module();
-    let inputs = sii::IO_TX.iter().zip(m.inputs.iter().map(|i| input_variable(*i)));
-    let outputs = sii::IO_RX.iter().zip(m.outputs.iter().map(|o| output_variable(*o)));
-    let list = inputs.chain(outputs).map(|(e, n)| row(&read, e, n)).collect();
-    Some((format!("Biến PLC của {}", m.place.to_lowercase()), format!("slave {} (AXISSIM-IO16)", m.name), list))
+    let (name, place, [inputs, outputs]) = modules.into_iter().nth(k - 1)?;
+    let list = sii::IO_TX.iter().zip(inputs).chain(sii::IO_RX.iter().zip(outputs)).map(|r| row(d, r)).collect();
+    Some((format!("Biến PLC của {}", place.to_lowercase()), format!("slave {name} (AXISSIM-IO16)"), list))
 }
 
 /// Chooses between the slaves of the machine and its axes.
-pub fn variable_tabs(ui: &mut Ui, group: &mut bool, setup: &mut Setup) {
-    let slaves = MODULES.len() + 1;
-    let last: usize = ui.data(|d| d.get_temp(chosen())).unwrap_or(0);
+pub fn variable_tabs(ui: &mut Ui, group: &mut bool, setup: &mut Setup, modules: &[&'static str]) {
+    let slaves = modules.len() + 1;
+    let last = chosen(ui);
     let mut choice = if *group { last } else { slaves + setup.selected };
     let mut list = vec![(0, "Tủ điều khiển")];
-    list.extend(MODULES.iter().enumerate().map(|(k, m)| (k + 1, m.name)));
+    list.extend(modules.iter().enumerate().map(|(k, m)| (k + 1, *m)));
     list.extend(setup.axes.iter().enumerate().map(|(i, a)| (slaves + i, a.name.as_str())));
     segments(ui, &mut choice, &list);
     *group = choice < slaves;
     if *group {
-        ui.data_mut(|d| d.insert_temp(chosen(), choice));
+        ui.data_mut(|d| d.insert_temp(chosen_id(), choice));
     } else {
         setup.selected = choice - slaves;
     }

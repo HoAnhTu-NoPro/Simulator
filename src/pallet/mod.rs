@@ -7,14 +7,13 @@
 
 mod auto;
 mod machine;
-mod remote;
-mod station;
 
 pub use auto::Auto;
 pub use machine::Machine;
-pub use remote::Remote;
-pub use station::{Source, Station};
+pub use crate::station::{Axis, Bits, Goal, Source};
 
+use crate::sii;
+use crate::station::{Module, Plant, Signal};
 use serde::{Deserialize, Serialize};
 
 // ---- bags and pallets ----
@@ -159,19 +158,9 @@ pub enum Out {
     LampRed,
 }
 
-/// A remote I/O module beside the station that it serves. Channel n of the module
-/// is entry n-1 of the lists.
-pub struct Module {
-    /// Name of the slave in the sample project.
-    pub name: &'static str,
-    pub place: &'static str,
-    pub inputs: &'static [In],
-    pub outputs: &'static [Out],
-}
-
 /// The modules in the order of the slaves, behind the operator panel. That one
 /// carries the signals that are missing here.
-pub const MODULES: [Module; 3] = [
+pub const MODULES: [Module<In, Out>; 3] = [
     Module {
         name: "IO_CapBao",
         place: "Trạm cấp và xoay bao",
@@ -266,23 +255,15 @@ impl Out {
     }
 }
 
-/// A set of signals.
-#[derive(Clone, Copy, PartialEq, Eq, Default, Debug)]
-pub struct Bits(pub u32);
+impl Signal for In {
+    fn number(self) -> u8 {
+        self as u8
+    }
+}
 
-impl Bits {
-    pub fn get(self, n: u8) -> bool {
-        self.0 >> (n - 1) & 1 != 0
-    }
-    pub fn set(&mut self, n: u8, on: bool) {
-        let bit = 1 << (n - 1);
-        self.0 = if on { self.0 | bit } else { self.0 & !bit };
-    }
-    pub fn input(self, i: In) -> bool {
-        self.get(i as u8)
-    }
-    pub fn output(self, o: Out) -> bool {
-        self.get(o as u8)
+impl Signal for Out {
+    fn number(self) -> u8 {
+        self as u8
     }
 }
 
@@ -292,24 +273,6 @@ impl Bits {
 pub const TURN: usize = 0;
 pub const PUSH: usize = 1;
 pub const HOIST: usize = 2;
-
-/// What the built-in program sees of a servo axis, in degrees or mm.
-#[derive(Clone, Copy, PartialEq, Default, Debug)]
-pub struct Axis {
-    pub pos: f64,
-    /// Powered and without a fault.
-    pub ready: bool,
-    pub moving: bool,
-}
-
-/// A position that the built-in program wants an axis to reach. It repeats the
-/// same target while it waits; a changed target starts a new motion.
-#[derive(Clone, Copy, PartialEq, Debug)]
-pub struct Goal {
-    pub pos: f64,
-    pub vel: f64,
-    pub acc: f64,
-}
 
 // ---- settings ----
 
@@ -375,6 +338,41 @@ impl Recipe {
             }
         }
         Ok(())
+    }
+}
+
+impl Plant for Machine {
+    type Recipe = Recipe;
+    type Program = Auto;
+    type Status = Status;
+    const KIND: &'static sii::Kind = &sii::PALLET;
+    const LAMPS: [u8; 2] = [Out::LampGreen as u8, Out::LampRed as u8];
+    fn create() -> Machine {
+        Machine::new()
+    }
+    fn program() -> Auto {
+        Auto::new()
+    }
+    fn advance(&mut self, dt: f64, out: Bits, axes: [f64; 3], recipe: &Recipe) {
+        self.step(dt, out, axes, recipe);
+    }
+    fn sensors(&self) -> Bits {
+        self.inputs()
+    }
+    fn emptied(&mut self) {
+        self.tell_emptied();
+    }
+    fn entries(r: &Recipe) -> Vec<f64> {
+        vec![r.layers as f64, r.bag_height, r.turn_vel, r.turn_acc, r.push_vel, r.push_acc, r.hoist_vel, r.hoist_acc]
+    }
+    fn cycle(p: &mut Auto, dt: f64, inp: Bits, axes: [Axis; 3], recipe: &Recipe) -> (Bits, [Option<Goal>; 3]) {
+        p.step(dt, inp, axes, recipe)
+    }
+    fn status(p: &Auto) -> Status {
+        p.status
+    }
+    fn report(v: &dyn Fn(u8) -> u16) -> Status {
+        Status { running: v(1) != 0, error: v(2), step: [v(3), v(4), v(5), v(6)], bags: v(7), rows: v(8), layers: v(9), pallets: v(10) }
     }
 }
 

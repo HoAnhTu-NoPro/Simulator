@@ -74,6 +74,17 @@ pub const PALLET: Kind = Kind {
     tx: &[(0x1A00, 3, "Palletizer inputs", PALLET_TX)],
 };
 
+/// Buttons, lamps and settings of the pick and place machine.
+pub const PICK: Kind = Kind {
+    product: 0x0004_0207,
+    revision: 0x0001_0000,
+    name: "AXISSIM-PNP",
+    title: "AxisSim pick and place operator panel",
+    drive: false,
+    rx: &[(0x1600, 2, "Pick and place outputs", PICK_RX)],
+    tx: &[(0x1A00, 3, "Pick and place inputs", PICK_TX)],
+};
+
 /// A remote I/O module for any station.
 pub const IO: Kind = Kind {
     product: 0x0004_0206,
@@ -327,6 +338,51 @@ pub const PALLET_RX: &[PdoEntry] = &[
     sub(0x2011, 10, 16, "PLC pallets done", UINT),
 ];
 
+/// Buttons of the pick and place machine, then the entries of the window.
+pub const PICK_TX: &[PdoEntry] = &[
+    sub(0x2000, 1, 1, "DI button start", BOOL),
+    sub(0x2000, 2, 1, "DI button stop", BOOL),
+    sub(0x2000, 3, 1, "DI button reset", BOOL),
+    sub(0x2000, 4, 1, "DI emergency stop OK", BOOL),
+    sub(0x2000, 5, 1, "DI machine OK", BOOL),
+    e(0, 3, "", 0),
+    e(0, 8, "", 0),
+    sub(0x2001, 1, 32, "Recipe columns", REAL),
+    sub(0x2001, 2, 32, "Recipe rows", REAL),
+    sub(0x2001, 3, 32, "Recipe pitch X (mm)", REAL),
+    sub(0x2001, 4, 32, "Recipe pitch Y (mm)", REAL),
+    sub(0x2001, 5, 32, "Recipe pick X (mm)", REAL),
+    sub(0x2001, 6, 32, "Recipe pick Y (mm)", REAL),
+    sub(0x2001, 7, 32, "Recipe pick Z (mm)", REAL),
+    sub(0x2001, 8, 32, "Recipe place X (mm)", REAL),
+    sub(0x2001, 9, 32, "Recipe place Y (mm)", REAL),
+    sub(0x2001, 10, 32, "Recipe place Z (mm)", REAL),
+    sub(0x2001, 11, 32, "Recipe reject X (mm)", REAL),
+    sub(0x2001, 12, 32, "Recipe reject Y (mm)", REAL),
+    sub(0x2001, 13, 32, "Recipe safe Z (mm)", REAL),
+    sub(0x2001, 14, 32, "Recipe vacuum time (s)", REAL),
+    sub(0x2001, 15, 32, "Recipe XY velocity (mm/s)", REAL),
+    sub(0x2001, 16, 32, "Recipe XY acceleration (mm/s2)", REAL),
+    sub(0x2001, 17, 32, "Recipe Z velocity (mm/s)", REAL),
+    sub(0x2001, 18, 32, "Recipe Z acceleration (mm/s2)", REAL),
+];
+
+/// Lamps, then what the PLC program reports.
+pub const PICK_RX: &[PdoEntry] = &[
+    sub(0x2010, 6, 1, "DO lamp green", BOOL),
+    sub(0x2010, 7, 1, "DO lamp red", BOOL),
+    e(0, 6, "", 0),
+    e(0, 8, "", 0),
+    sub(0x2011, 1, 16, "PLC running", UINT),
+    sub(0x2011, 2, 16, "PLC error ID", UINT),
+    sub(0x2011, 3, 16, "PLC step head", UINT),
+    sub(0x2011, 4, 16, "PLC step tray", UINT),
+    sub(0x2011, 5, 16, "PLC parts in tray", UINT),
+    sub(0x2011, 6, 16, "PLC good parts", UINT),
+    sub(0x2011, 7, 16, "PLC rejected parts", UINT),
+    sub(0x2011, 8, 16, "PLC trays done", UINT),
+];
+
 /// Channels of the I/O module, inputs of the PLC.
 pub const IO_TX: &[PdoEntry] = &[
     sub(0x2000, 1, 1, "DI 1", BOOL),
@@ -461,7 +517,7 @@ pub fn image(kind: &Kind, serial: u32) -> Vec<u8> {
 
 /// The device descriptions (ESI) for CODESYS.
 pub fn esi() -> String {
-    let devices = [&DRIVE, &PAIR, &ROBOT, &ARM, &PALLET, &IO].map(device_esi).concat();
+    let devices = [&DRIVE, &PAIR, &ROBOT, &ARM, &PALLET, &IO, &PICK].map(device_esi).concat();
     [include_str!("../assets/esi_head.xml"), &devices, include_str!("../assets/esi_tail.xml")].concat()
 }
 
@@ -515,7 +571,7 @@ mod tests {
     fn esi_describes_every_device() {
         let esi = esi();
         assert!(esi.contains(&format!("<Id>#x{VENDOR_ID:08X}</Id>")));
-        for k in [&DRIVE, &PAIR, &ROBOT, &ARM, &PALLET, &IO] {
+        for k in [&DRIVE, &PAIR, &ROBOT, &ARM, &PALLET, &IO, &PICK] {
             assert_eq!(image(k, 1).len(), 2048);
             assert!(esi.contains(&format!("ProductCode=\"#x{:08X}\" RevisionNo=\"#x{:08X}\">{}<", k.product, k.revision, k.name)));
         }

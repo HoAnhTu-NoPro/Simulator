@@ -1,7 +1,8 @@
 //! AxisSim answers an EtherCAT master as a chain of CiA 402 servo drives. Each
 //! drive moves its own linear axis, driven by the PLC or from the panel. Two
 //! axes, or the three of a robot, can also move together along lines and arcs,
-//! and so can the tool of an arm with six joints.
+//! and so can the tool of an arm with six joints. A palletizer and a pick and
+//! place machine have sensors and valves as well.
 #![cfg_attr(windows, windows_subsystem = "windows")]
 
 mod arm;
@@ -15,14 +16,17 @@ mod link;
 mod od;
 mod pallet;
 mod path;
+mod pick;
+mod remote;
 mod sii;
+mod station;
 
 use config::{Config, Function};
 use parking_lot::Mutex;
 use std::process::ExitCode;
 use std::sync::Arc;
 
-const USAGE: &str = "axissim [--config FILE] [--adapter ID] [--function single|pair|robot|arm|pallet] [--headless | --list | --test N | --esi FILE]";
+const USAGE: &str = "axissim [--config FILE] [--adapter ID] [--function single|pair|robot|arm|pallet|pick] [--headless | --list | --test N | --esi FILE]";
 
 fn main() -> ExitCode {
     link::prepare_process();
@@ -51,6 +55,7 @@ fn run() -> Result<(), String> {
                     "robot" => Function::Robot,
                     "arm" => Function::Arm,
                     "pallet" => Function::Pallet,
+                    "pick" => Function::Pick,
                     _ => return Err(USAGE.into()),
                 })
             }

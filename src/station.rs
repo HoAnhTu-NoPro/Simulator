@@ -1,13 +1,99 @@
-//! The operator panel of the palletizer, and the machine behind it. The sensors
-//! and valves are on the remote modules. Without a PLC the built-in program or the panel runs it.
+//! The operator panel of a machine with three servo axes, and the machine behind
+//! it. The sensors and valves are on the remote modules. Without a PLC the
+//! built-in program or the panel runs it.
 
-use super::*;
 use crate::device::{Buttons, Device, common_objects, set_entries};
 use crate::drive::{Drive, Power};
 use crate::od::*;
 use crate::sii;
 
 const CYCLE: f64 = 0.004;
+
+/// An input or output of the PLC. The number is bit n-1 of `Bits`.
+pub trait Signal: Copy {
+    fn number(self) -> u8;
+}
+
+/// A set of signals.
+#[derive(Clone, Copy, PartialEq, Eq, Default, Debug)]
+pub struct Bits(pub u32);
+
+impl Bits {
+    pub fn get(self, n: u8) -> bool {
+        self.0 >> (n - 1) & 1 != 0
+    }
+    pub fn set(&mut self, n: u8, on: bool) {
+        let bit = 1 << (n - 1);
+        self.0 = if on { self.0 | bit } else { self.0 & !bit };
+    }
+    pub fn input(self, i: impl Signal) -> bool {
+        self.get(i.number())
+    }
+    pub fn output(self, o: impl Signal) -> bool {
+        self.get(o.number())
+    }
+}
+
+/// These inputs have the same numbers in every machine.
+const START: u8 = 1;
+const STOP: u8 = 2;
+const RESET: u8 = 3;
+/// FALSE after a crash, until the machine is cleared.
+const MACHINE_OK: u8 = 5;
+
+/// A remote I/O module beside the station that it serves. Channel n of the module
+/// is entry n-1 of the lists.
+pub struct Module<I: 'static, O: 'static> {
+    /// Name of the slave in the sample project.
+    pub name: &'static str,
+    pub place: &'static str,
+    pub inputs: &'static [I],
+    pub outputs: &'static [O],
+}
+
+/// What the built-in program sees of a servo axis, in degrees or mm.
+#[derive(Clone, Copy, PartialEq, Default, Debug)]
+pub struct Axis {
+    pub pos: f64,
+    /// Powered and without a fault.
+    pub ready: bool,
+    pub moving: bool,
+}
+
+/// A position that the built-in program wants an axis to reach. It repeats the
+/// same target while it waits; a changed target starts a new motion.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub struct Goal {
+    pub pos: f64,
+    pub vel: f64,
+    pub acc: f64,
+}
+
+/// A machine behind an operator panel, with its built-in program.
+pub trait Plant: Sized {
+    type Recipe: Clone;
+    type Program;
+    type Status;
+    /// The panel. Its first output mapping holds the lamps and the reports.
+    const KIND: &'static sii::Kind;
+    /// Numbers of the outputs that are on the panel itself.
+    const LAMPS: [u8; 2];
+    fn create() -> Self;
+    fn program() -> Self::Program;
+    /// Moves on by `dt` seconds.
+    fn advance(&mut self, dt: f64, out: Bits, axes: [f64; 3], recipe: &Self::Recipe);
+    /// Every sensor. The three buttons are left FALSE.
+    fn sensors(&self) -> Bits;
+    /// Reports the machine as emptied, for a program that did not see it happen.
+    fn emptied(&mut self);
+    /// What the PLC gets of the recipe, in the order of 0x2001.
+    fn entries(recipe: &Self::Recipe) -> Vec<f64>;
+    /// One cycle of the built-in program: the outputs, and where the axes should go.
+    fn cycle(p: &mut Self::Program, dt: f64, inp: Bits, axes: [Axis; 3], recipe: &Self::Recipe) -> (Bits, [Option<Goal>; 3]);
+    fn status(p: &Self::Program) -> Self::Status;
+    /// The same out of the reports of the PLC, by their subindex in 0x2011.
+    fn report(v: &dyn Fn(u8) -> u16) -> Self::Status;
+}
 
 /// Who sets the outputs.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -19,14 +105,14 @@ pub enum Source {
     Manual,
 }
 
-pub struct Station {
+pub struct Station<P: Plant> {
     od: Od,
     t: f64,
     buttons: Buttons,
-    pub machine: Machine,
-    pub auto: Auto,
+    pub machine: P,
+    pub auto: P::Program,
     /// Settings of the window, copied in once per picture.
-    pub recipe: Recipe,
+    pub recipe: P::Recipe,
     /// The built-in program runs whenever no PLC does.
     auto_mode: bool,
     plc: bool,
@@ -43,15 +129,15 @@ pub struct Station {
     done_to: f64,
 }
 
-impl Station {
-    pub fn new(recipe: Recipe) -> Station {
+impl<P: Plant> Station<P> {
+    pub fn new(recipe: P::Recipe) -> Station<P> {
         let mut s = Station {
-            od: common_objects(&sii::PALLET, 0),
+            od: common_objects(P::KIND, 0),
             t: 0.0,
             buttons: Buttons::default(),
-            machine: Machine::new(),
-            auto: Auto::new(),
-            recipe: Recipe::default(),
+            machine: P::create(),
+            auto: P::program(),
+            recipe: recipe.clone(),
             auto_mode: true,
             plc: false,
             held: false,
@@ -77,7 +163,7 @@ impl Station {
     pub fn set_auto(&mut self, on: bool) {
         if on != self.auto_mode {
             self.auto_mode = on;
-            self.auto = Auto::new();
+            self.auto = P::program();
             if self.source() != Source::Plc {
                 self.out = Bits::default();
             }
@@ -102,51 +188,39 @@ impl Station {
     }
 
     /// Sets one output by hand; only without a PLC and with the program off.
-    pub fn switch(&mut self, o: Out, on: bool) {
+    pub fn switch(&mut self, o: impl Signal, on: bool) {
         if self.source() == Source::Manual {
-            self.out.set(o as u8, on);
+            self.out.set(o.number(), on);
         }
     }
 
     /// Presses Start, Stop or Reset for a moment.
-    pub fn click(&mut self, i: In) {
-        if matches!(i, In::Start | In::Stop | In::Reset) {
-            self.buttons.click(i as u8, self.t);
+    pub fn click(&mut self, i: impl Signal) {
+        if matches!(i.number(), START | STOP | RESET) {
+            self.buttons.click(i.number(), self.t);
         }
     }
 
     /// Sensors and buttons as the program sees them.
     pub fn inputs(&self) -> Bits {
-        let mut b = self.machine.inputs();
-        for i in [In::Start, In::Stop, In::Reset] {
-            b.set(i as u8, self.buttons.get(i as u8, self.t));
+        let mut b = self.machine.sensors();
+        for i in [START, STOP, RESET] {
+            b.set(i, self.buttons.get(i, self.t));
         }
         b
     }
 
     /// Steps and counters of the program that runs the machine.
-    pub fn status(&self) -> Status {
+    pub fn status(&self) -> P::Status {
         if self.source() != Source::Plc {
-            return self.auto.status;
+            return P::status(&self.auto);
         }
-        let v = |sub: u8| self.od.val(0x2011, sub) as u16;
-        Status {
-            running: v(1) != 0,
-            error: v(2),
-            step: [v(3), v(4), v(5), v(6)],
-            bags: v(7),
-            rows: v(8),
-            layers: v(9),
-            pallets: v(10),
-        }
+        P::report(&|sub| self.od.val(0x2011, sub) as u16)
     }
 
-    pub fn set_recipe(&mut self, r: &Recipe) {
+    pub fn set_recipe(&mut self, r: &P::Recipe) {
         self.recipe = r.clone();
-        set_entries(
-            &mut self.od,
-            &[r.layers as f64, r.bag_height, r.turn_vel, r.turn_acc, r.push_vel, r.push_acc, r.hoist_vel, r.hoist_acc],
-        );
+        set_entries(&mut self.od, &P::entries(r));
     }
 
     /// Runs the machine, and the program if there is no PLC, up to the time `t`.
@@ -163,8 +237,8 @@ impl Station {
             match self.source() {
                 Source::Plc => {
                     self.out = self.remote;
-                    for o in [Out::LampGreen, Out::LampRed] {
-                        self.out.set(o as u8, self.od.val(0x2010, o as u8) != 0);
+                    for o in P::LAMPS {
+                        self.out.set(o, self.od.val(0x2010, o) != 0);
                     }
                 }
                 Source::Auto => self.run_auto(&mut drives),
@@ -174,8 +248,8 @@ impl Station {
             for (a, d) in axes.iter_mut().zip(&drives) {
                 *a = d.pos - d.offset;
             }
-            self.machine.step(CYCLE, self.out, axes, &self.recipe);
-            self.unseen |= !self.plc && !self.machine.inputs().input(In::MachineOk);
+            self.machine.advance(CYCLE, self.out, axes, &self.recipe);
+            self.unseen |= !self.plc && !self.machine.sensors().get(MACHINE_OK);
         }
     }
 
@@ -185,7 +259,7 @@ impl Station {
             if !d.is_manual() {
                 d.set_manual(true);
             }
-            if self.inputs().input(In::Reset) && d.power == Power::Fault {
+            if self.inputs().get(RESET) && d.power == Power::Fault {
                 d.reset_fault();
             }
             if d.power == Power::Off {
@@ -197,7 +271,7 @@ impl Station {
             *a = Axis { pos: d.pos - d.offset, ready: d.power == Power::Enabled, moving: d.vel.abs() > 0.5 };
         }
         let inputs = self.inputs();
-        let (out, goals) = self.auto.step(CYCLE, inputs, axes, &self.recipe);
+        let (out, goals) = P::cycle(&mut self.auto, CYCLE, inputs, axes, &self.recipe);
         self.out = out;
         for (i, d) in drives.iter_mut().enumerate() {
             match goals[i] {
@@ -214,18 +288,18 @@ impl Station {
 
     fn forget_plc(&mut self) {
         self.buttons = Buttons::default();
-        for e in sii::PALLET_RX {
+        for e in P::KIND.rx.iter().flat_map(|p| p.3) {
             self.od.set(e.key(), 0);
         }
         self.out = Bits::default();
         self.goals = [None; 3];
-        self.auto = Auto::new();
+        self.auto = P::program();
     }
 }
 
-impl Device for Station {
+impl<P: Plant> Device for Station<P> {
     fn kind(&self) -> &'static sii::Kind {
-        &sii::PALLET
+        P::KIND
     }
     fn od(&self) -> &Od {
         &self.od
@@ -244,7 +318,7 @@ impl Device for Station {
         self.plc = true;
         // The counts of a program that went on through a cable break are void now.
         if std::mem::take(&mut self.unseen) {
-            self.machine.tell_emptied();
+            self.machine.emptied();
         }
     }
     fn leave_op(&mut self) {
@@ -260,15 +334,16 @@ impl Device for Station {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::pallet::{Crash, In, Machine, Recipe};
 
     /// The cable breaks before the panel, the machine crashes and is emptied, and
     /// the PLC, whose program still has its old counts, comes back.
     #[test]
     fn a_plc_learns_that_the_machine_was_emptied_behind_its_back() {
         for emptied in [true, false] {
-            let mut s = Station::new(Recipe::default());
+            let mut s = Station::<Machine>::new(Recipe::default());
             let mut t = 0.0;
-            let mut run = |s: &mut Station| {
+            let mut run = |s: &mut Station<Machine>| {
                 t += 0.2;
                 s.run(vec![], t);
                 s.machine.inputs().input(In::MachineOk)

@@ -5,6 +5,7 @@
 mod arm;
 mod group;
 mod pallet;
+mod pick;
 mod robot;
 
 use crate::config::{self, AxisConfig, AxisEntries, Config, Function, HARD_STOP, MAX_AXES, OVERTRAVEL, Setup};
@@ -216,6 +217,7 @@ fn title(f: Function) -> &'static str {
         Function::Robot => "Robot 3 trục X-Y-Z",
         Function::Arm => "Tay máy 6 trục",
         Function::Pallet => "Palletizer xếp bao",
+        Function::Pick => "Pick and place xếp khay",
     }
 }
 
@@ -362,6 +364,7 @@ impl App {
             (Function::Robot, "Ba trục mang một đầu công tác, chạy đường thẳng, cung tròn, vòng tròn trong không gian."),
             (Function::Arm, "Sáu khớp xoay: chạy từng khớp, chạy khớp tới góc đặt, đưa dụng cụ theo đường thẳng, cung, vòng tròn."),
             (Function::Pallet, "Dây chuyền xếp bao lên pallet: băng tải, kẹp xoay, tay đẩy, cửa lớp, bàn nâng, kho pallet."),
+            (Function::Pick, "Đầu hút chân không trên gantry X-Y-Z gắp phôi từ băng tải, xếp vào khay và loại phôi lỗi."),
         ] {
             let names: Vec<&str> = self.cfg.setup(f).axes.iter().map(|a| a.name.as_str()).collect();
             let mut slaves = names.join(", ");
@@ -371,6 +374,7 @@ impl App {
                 Function::Robot => slaves += ", AXISSIM-3D",
                 Function::Arm => slaves += ", AXISSIM-6R",
                 Function::Pallet => slaves += ", AXISSIM-PAL, 3 module AXISSIM-IO16",
+                Function::Pick => slaves += ", AXISSIM-PNP, 2 module AXISSIM-IO16",
             }
             let slaves = if slaves.is_empty() { "chưa có trục".into() } else { slaves };
             egui::Frame::new().fill(c.surface).stroke(Stroke::new(1.0, c.rail)).corner_radius(2.0).inner_margin(16.0).show(ui, |ui| {
@@ -879,7 +883,11 @@ impl App {
             }
             Dialog::Variables { group } => {
                 if self.function == Some(Function::Pallet) {
-                    pallet::variable_tabs(ui, group, &mut self.work);
+                    let modules = crate::pallet::MODULES.each_ref().map(|m| m.name);
+                    pallet::variable_tabs(ui, group, &mut self.work, &modules);
+                } else if self.function == Some(Function::Pick) {
+                    let modules = crate::pick::MODULES.each_ref().map(|m| m.name);
+                    pallet::variable_tabs(ui, group, &mut self.work, &modules);
                 }
                 let bus = self.bus.lock();
                 let table = |ui: &mut Ui, title: String, slave: &str, rows: Vec<Row>| {
@@ -900,7 +908,7 @@ impl App {
                         _ => ("Biến PLC của nhóm nội suy", "slave AXISSIM-2D"),
                     };
                     table(ui, title.into(), slave, group::variable_rows(&s.device));
-                } else if let Some((title, slave, rows)) = pallet::variables(ui, &bus) {
+                } else if let Some((title, slave, rows)) = pallet::variables(ui, &bus).or_else(|| pick::variables(ui, &bus)) {
                     table(ui, title, &slave, rows);
                 }
                 close |= ui.button("Đóng").clicked();
@@ -979,6 +987,9 @@ impl eframe::App for App {
             if let (Some(s), Some(r)) = (&mut bus.pallet, &self.work.pallet) {
                 s.device.set_recipe(r);
             }
+            if let (Some(s), Some(r)) = (&mut bus.pick, &self.work.pick) {
+                s.device.set_recipe(r);
+            }
             (views(&bus), group::view(&bus), bus.master(), bus.frames)
         };
         if let Some(text) = self.testing.as_ref().and_then(|rx| rx.try_recv().ok()) {
@@ -987,7 +998,7 @@ impl eframe::App for App {
         }
         // A jog must end even when its button is no longer on the screen.
         if let Some(i) = self.jogging
-            && (i != self.work.selected || !matches!(self.function, Some(Function::Single | Function::Arm | Function::Pallet)) || !ctx.input(|n| n.pointer.primary_down() && n.focused) || !v[i].manual && !v[i].panel)
+            && (i != self.work.selected || !matches!(self.function, Some(Function::Single | Function::Arm | Function::Pallet | Function::Pick)) || !ctx.input(|n| n.pointer.primary_down() && n.focused) || !v[i].manual && !v[i].panel)
         {
             end_jog(&mut self.bus.lock().slaves[i].device);
             self.jogging = None;
@@ -1030,6 +1041,8 @@ impl eframe::App for App {
             });
         } else if self.function == Some(Function::Pallet) {
             self.pallet(ui, &v, master);
+        } else if self.function == Some(Function::Pick) {
+            self.pick(ui, &v);
         } else {
             if let Some(a) = v.get(self.work.selected) {
                 egui::Panel::bottom("charts").resizable(false).exact_size(250.0).show(ui, |ui| self.charts(ui, a));
@@ -1388,7 +1401,7 @@ mod tests {
         }
     }
 
-    const FUNCTIONS: [Function; 5] = [Function::Single, Function::Pair, Function::Robot, Function::Arm, Function::Pallet];
+    const FUNCTIONS: [Function; 6] = [Function::Single, Function::Pair, Function::Robot, Function::Arm, Function::Pallet, Function::Pick];
 
     /// Presses everything on the right side of the window except the simulated faults.
     #[test]
@@ -1404,14 +1417,20 @@ mod tests {
                 let before = state(&w);
                 assert!(before.iter().all(|s| (s.0, s.1, s.2) == (esc::AL_OP, false, Power::Enabled)));
                 let mut pressed = Vec::new();
-                for round in 0..2 {
+                for round in 0..4 {
                     let list: Vec<_> = w.texts.iter().filter(|t| t.1.left() > 1100.0 - 370.0).cloned().collect();
                     for (text, r) in list {
                         let fault = ["Lỗi drive", "Đứt cáp", "Kẹt", "LS", "Touch"].iter().any(|x| text.starts_with(x));
-                        if fault || round == 1 && pressed.contains(&text) {
+                        // What has moved since the list was made gets its turn in the next round.
+                        if fault || round > 0 && pressed.contains(&text) || !w.texts.iter().any(|t| t.0 == text && t.1 == r) {
                             continue;
                         }
+                        let shown = w.texts.len();
                         w.click(r.center());
+                        if w.app.dialog.is_none() && w.texts.len() + 3 < shown {
+                            // That folded a section up; its buttons are wanted as well.
+                            w.click(r.center());
+                        }
                         w.app.dialog = None;
                         {
                             let mut b = w.app.bus.lock();
@@ -1422,7 +1441,8 @@ mod tests {
                     }
                     w.frame(vec![]);
                 }
-                assert!(pressed.len() > 12, "{f:?}: {pressed:?}");
+                let wanted = if matches!(f, Function::Pallet | Function::Pick) { 50 } else { 12 };
+                assert!(pressed.len() > wanted, "{f:?}: {pressed:?}");
             }
         }
     }
@@ -1437,11 +1457,11 @@ mod tests {
             w.app.bus.lock().last_frame = None;
             w.frame(vec![]);
             w.frame(vec![]);
-            if f != Function::Pallet {
+            if !matches!(f, Function::Pallet | Function::Pick) {
                 w.press("Chạy tay");
             }
             w.press("Xóa lỗi");
-            if f == Function::Pallet {
+            if matches!(f, Function::Pallet | Function::Pick) {
                 // Each axis is reset and powered on its own there.
                 w.app.bus.lock().slaves.iter_mut().for_each(|s| s.device.reset_fault());
             }
@@ -1491,7 +1511,7 @@ mod tests {
     /// just because the mouse button is still down when the drive has power again.
     #[test]
     fn a_jog_held_through_the_hand_over_does_not_reach_the_plc() {
-        for (f, text) in [(Function::Single, "+  Giữ để tiến"), (Function::Arm, "+"), (Function::Pallet, "+  Giữ để tiến")] {
+        for (f, text) in [(Function::Single, "+  Giữ để tiến"), (Function::Arm, "+"), (Function::Pallet, "+  Giữ để tiến"), (Function::Pick, "+  Giữ để tiến")] {
             for start_in_op in [false, true] {
                 let mut w = Window::open(f);
                 let all = w.app.bus.lock().len();
@@ -1499,6 +1519,7 @@ mod tests {
                     w.plc_runs(all);
                 } else {
                     w.app.bus.lock().pallet.iter_mut().for_each(|s| s.device.set_auto(false));
+                    w.app.bus.lock().pick.iter_mut().for_each(|s| s.device.set_auto(false));
                     w.app.bus.lock().slaves.iter_mut().for_each(|s| {
                         s.device.set_manual(true);
                         s.device.manual_power(true);

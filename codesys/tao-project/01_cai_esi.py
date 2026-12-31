@@ -6,8 +6,9 @@ import traceback
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ESI = os.path.join(HERE, "..", "..", "AxisSim.xml")
-if not os.path.exists(ESI):
-    ESI = os.path.join(HERE, "..", "..", "dist", "AxisSim.xml")
+for d in ("bo-cai", "dist"):
+    if not os.path.exists(ESI):
+        ESI = os.path.join(HERE, "..", "..", d, "AxisSim.xml")
 ESI = os.path.abspath(ESI)
 ETHERCAT_CONVERTER = Guid("{3992C588-7BDB-4A7C-908D-F444808D8CD2}")
 WANTED = ("0004020100020000", "0004020500010000", "0004020600010000")

@@ -118,7 +118,7 @@ Nút **Bảng gán biến PLC** liệt kê từng kênh DI, DO với biến mẫ
 - Khi máy dừng, các nút chạy tay trong cửa sổ điều khiển từng trục qua PLC.
 - Mã lỗi: 1 dừng khẩn cấp, 2 va chạm, 3 trục servo chưa sẵn sàng, 10 / 20 / 30 / 40 quá thời gian ở trạm xoay / xếp hàng / thả lớp / pallet.
 
-`FB_Palletizer` đã được so từng chu kỳ với chu trình trong AxisSim bằng một bộ dịch ST riêng, nhưng chưa chạy trên CODESYS thật.
+`FB_Palletizer` đã được so từng chu kỳ với chu trình trong AxisSim bằng một bộ dịch ST riêng, và project tạo bằng script build được 0 lỗi trên CODESYS 3.5 SP19 Patch 5. Chu trình chưa được chạy trên PLC.
 
 ## Nối với CODESYS
 

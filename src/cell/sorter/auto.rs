@@ -12,7 +12,9 @@ use super::*;
 pub const EYE: [f64; 4] = [1950.0, 3350.0, 4750.0, 6250.0];
 pub const BED: [f64; 3] = [2300.0, 3700.0, 5100.0];
 pub const BED_LEN: f64 = 650.0;
-pub const PULSE: f64 = 25.0;
+/// Belt travel between two edges of the encoder, and how fast the belt starts.
+pub const PULSE: f64 = 50.0;
+pub const RAMP: f64 = 6000.0;
 /// A parcel may be this far from where it is expected at an eye.
 const WINDOW: f64 = 120.0;
 /// Longest parcel.
@@ -25,6 +27,8 @@ const TO_SCAN: f64 = 1800.0;
 const TO_CHUTE: f64 = 1800.0;
 /// The parcel that waits at the metering belt needs this travel to get going.
 const START_UP: f64 = 120.0;
+/// A parcel of another length than the one that was scanned is another one.
+const OTHER: f64 = 75.0;
 /// Room in a chute above the eye that tells that it is full.
 const ROOM: f64 = 1000.0;
 
@@ -33,6 +37,8 @@ const ROOM: f64 = 1000.0;
 /// Covered this long, the eye of a chute means a parcel that stands there.
 const FULL_ON: f64 = 0.8;
 const FULL_OFF: f64 = 0.5;
+/// Longer than this no parcel needs to slide past the first eye.
+const STAND: f64 = 1.5;
 /// A parcel in a chute stands or has passed by then.
 const SETTLED: f64 = 3.0;
 /// From the command until the wheels turn, with some reserve.
@@ -62,7 +68,7 @@ struct Parcel {
     reject: bool,
     /// Its chute is reserved.
     go: bool,
-    /// Its length is not known yet.
+    /// It is under an eye, which measures its length.
     open: bool,
     gone: bool,
 }
@@ -93,7 +99,7 @@ pub struct Auto {
     unread_old: bool,
     scan: bool,
     eyes: [bool; 4],
-    arrive: [bool; 6],
+    arrive: [bool; 7],
     low: [bool; 7],
 
     n: usize,
@@ -105,11 +111,16 @@ pub struct Auto {
     dir: [i16; 3],
     /// Belt travel until a steered parcel is off the bed.
     leave: [f64; 3],
+    /// The bed runs on alone to get rid of its parcel while the belt waits.
+    alone: [bool; 3],
     bed_step: [u16; 3],
-    /// Travel since an eye is covered, and how much is too much.
+    /// Travel since an eye is covered.
     cover: [f64; 4],
-    cover_max: [f64; 4],
     scan_cover: f64,
+    /// The same, but not from before the last start; and how much is too much.
+    jam: [f64; 4],
+    jam_max: [f64; 4],
+    scan_jam: f64,
     /// Travel since the last parcel left the scanner and the metering belt.
     scan_gap: f64,
     meter_gap: f64,
@@ -120,12 +131,21 @@ pub struct Auto {
     release_d: f64,
     silent: u16,
     end_missed: u16,
+    /// Speed that the belt must have now, what it has run at that speed since the
+    /// last pulse, and how much of that is counted already.
+    speed: f64,
+    since: f64,
+    counted: f64,
     pulse_t: f64,
     wait_t: f64,
     end_t: f64,
     full: [bool; 7],
     full_t: [f64; 7],
     clear_t: [f64; 7],
+    /// Parcels that came since the eye for "full" has last seen one.
+    blind: [u16; 7],
+    /// How long a parcel has been at the first eye of a chute.
+    stand_t: [f64; 6],
 
     sorted: u16,
     missorted: u16,
@@ -159,8 +179,9 @@ impl Program for Auto {
             self.wait_t = 0.0;
             self.end_t = 0.0;
             self.release_d = 0.0;
-            self.scan_cover = 0.0;
-            self.cover = [0.0; 4];
+            self.scan_jam = 0.0;
+            self.jam = [0.0; 4];
+            self.blind = [0; 7];
         }
         self.fault = 0;
 
@@ -176,19 +197,32 @@ impl Program for Auto {
         }
 
         // ---- the belt has moved ----
-        let mut way = 0.0;
-        if on(In::Pulse) != self.pulse {
-            way = PULSE;
-        }
+        let to = if self.main { vel } else { 0.0 };
+        self.speed = if self.speed < to { (self.speed + RAMP * dt).min(to) } else { (self.speed - RAMP * dt).max(to) };
+        self.since += self.speed * dt;
+        let edge = on(In::Pulse) != self.pulse;
         self.pulse = on(In::Pulse);
-        if way > 0.0 || !self.main {
+        let way = if edge {
+            // When the network was late, two or four pulses more may have gone by.
+            let pulses = if self.since < 2.0 * PULSE { 1.0 } else if self.since < 4.0 * PULSE { 3.0 } else { 5.0 };
+            let rest = pulses * PULSE - self.counted;
+            self.since = 0.0;
+            self.counted = 0.0;
+            rest
+        } else {
+            // Between two pulses the speed tells how far it is.
+            let part = self.since.min(PULSE) - self.counted;
+            self.counted += part;
+            part
+        };
+        if edge || !self.main {
             self.pulse_t = 0.0;
         } else {
             self.pulse_t += dt;
-            if self.pulse_t > 0.15 + 100.0 / vel {
+            if self.pulse_t > 0.15 + 3.0 * PULSE / vel {
                 // Nobody knows now where the parcels are.
-                for p in &mut self.list[..self.n] {
-                    p.reject = true;
+                for i in 0..self.n {
+                    self.reject(i);
                 }
                 self.fail(11);
             }
@@ -197,7 +231,8 @@ impl Program for Auto {
             p.pos += way;
         }
         for k in 0..3 {
-            self.leave[k] = (self.leave[k] - way).max(0.0);
+            let gone = if self.alone[k] && self.core.running { vel * dt } else { way };
+            self.leave[k] = (self.leave[k] - gone).max(0.0);
         }
         self.scan_gap = (self.scan_gap + way).min(1e5);
         self.meter_gap = (self.meter_gap + way).min(1e5);
@@ -210,7 +245,7 @@ impl Program for Auto {
         for k in 0..4 {
             self.eye(k, on([In::EyeBed1, In::EyeBed2, In::EyeBed3, In::EyeEnd][k]), way);
         }
-        self.chutes(dt, inp, way);
+        self.chutes(dt, inp, way, vel);
 
         // ---- the beds ----
         self.hold = false;
@@ -227,7 +262,7 @@ impl Program for Auto {
                 self.ready = true;
             }
         }
-        if !self.hold || !self.core.running {
+        if !self.hold || !self.core.running || self.alone.contains(&true) {
             self.wait_t = 0.0;
         } else {
             self.wait_t += dt;
@@ -259,8 +294,8 @@ impl Program for Auto {
         out.set(Out::FeedBelt as u8, feed);
         out.set(Out::MeterBelt as u8, feed);
         out.set(Out::MainBelt as u8, run);
-        for o in [Out::Wheels1, Out::Wheels2, Out::Wheels3] {
-            out.set(o as u8, run);
+        for (o, alone) in [Out::Wheels1, Out::Wheels2, Out::Wheels3].into_iter().zip(self.alone) {
+            out.set(o as u8, run || self.core.running && alone);
         }
         out.set(Out::Scan as u8, self.scan || self.list[..self.n].iter().any(|p| !p.read));
         for k in 0..7 {
@@ -283,6 +318,14 @@ impl Auto {
         if self.fault == 0 {
             self.fault = error;
         }
+    }
+
+    /// Parcel `i` must go on to the end of the line, though it has an address.
+    fn reject(&mut self, i: usize) {
+        if !self.list[i].reject && self.list[i].dest > 0 {
+            self.refused = self.refused.wrapping_add(1);
+        }
+        self.list[i].reject = true;
     }
 
     /// Room for one more parcel before the list entry `at`.
@@ -341,22 +384,24 @@ impl Auto {
                 self.release_d = 0.0;
             }
             // Too close for the wheels to turn in between: both go to the end.
-            let near = self.n > 0 && self.scan_gap < need - PULSE;
+            let near = self.n > 0 && self.scan_gap < need - 30.0;
             if near {
-                self.list[self.n - 1].reject = true;
+                self.reject(self.n - 1);
             }
             self.insert(self.n, Parcel { reject: near, ..Parcel::default() });
             self.scan_cover = 0.0;
+            self.scan_jam = 0.0;
         }
         if seen {
             self.scan_cover += way;
-            if self.scan_cover > LONG + 150.0 {
+            self.scan_jam += way;
+            if self.scan_jam > LONG + 150.0 {
                 self.fail(23);
             }
         }
         if !seen && self.scan {
             if self.n > 0 {
-                self.list[self.n - 1].len = (self.scan_cover + PULSE).min(LONG);
+                self.list[self.n - 1].len = (self.scan_cover + 15.0).min(LONG);
             }
             self.scan_gap = 0.0;
         }
@@ -382,6 +427,9 @@ impl Auto {
                 self.silent = 0;
                 if good && code >= 1 && code <= 6 {
                     self.list[i].dest = code;
+                    if self.list[i].reject {
+                        self.refused = self.refused.wrapping_add(1);
+                    }
                 } else {
                     self.unread = self.unread.wrapping_add(1);
                 }
@@ -402,7 +450,8 @@ impl Auto {
     fn eye(&mut self, k: usize, seen: bool, way: f64) {
         if seen && !self.eyes[k] {
             self.cover[k] = 0.0;
-            self.cover_max[k] = LONG + 150.0;
+            self.jam[k] = 0.0;
+            self.jam_max[k] = LONG + 150.0;
             let mut found = false;
             let mut at = self.n;
             for i in 0..self.n {
@@ -412,14 +461,18 @@ impl Auto {
                 }
                 if !found && !p.gone && p.eye == k && (p.pos - EYE[k]).abs() <= WINDOW {
                     found = true;
-                    self.cover_max[k] = p.len + 150.0;
+                    self.jam_max[k] = p.len + 150.0;
                     if p.missed > 0 {
                         // It is there, so the eye that missed it is dead.
                         self.fail(30 + p.missed as u16);
+                        if p.dest > 0 {
+                            self.refused = self.refused.wrapping_add(1);
+                        }
                     }
                     self.list[i].missed = 0;
                     self.list[i].pos = EYE[k];
                     self.list[i].eye = k + 1;
+                    self.list[i].open = true;
                     if k == 3 {
                         self.list[i].gone = true;
                         self.end_missed = 0;
@@ -435,15 +488,19 @@ impl Auto {
         }
         if seen {
             self.cover[k] += way;
-            if self.cover[k] > self.cover_max[k] {
+            self.jam[k] += way;
+            if self.jam[k] > self.jam_max[k] {
                 self.fail(41 + k as u16);
             }
         }
         for i in 0..self.n {
             let p = self.list[i];
             if !seen && self.eyes[k] && p.open && p.eye == k + 1 {
-                self.list[i].len = (self.cover[k] + PULSE).min(LONG);
                 self.list[i].open = false;
+                if p.len == 0.0 || (self.cover[k] - p.len).abs() > OTHER {
+                    self.list[i].len = (self.cover[k] + 15.0).min(LONG);
+                    self.reject(i);
+                }
             }
             if !p.gone && p.eye == k && p.pos > EYE[k] + WINDOW {
                 // Taken off, or the eye is dead: the next eyes will tell.
@@ -468,7 +525,7 @@ impl Auto {
 
     // ---- chutes ----
 
-    fn chutes(&mut self, dt: f64, inp: Bits, way: f64) {
+    fn chutes(&mut self, dt: f64, inp: Bits, way: f64, vel: f64) {
         for c in 0..7 {
             let low = inp.get(In::FullLeft1 as u8 + c as u8);
             if low {
@@ -484,11 +541,29 @@ impl Auto {
                     self.full[c] = false;
                 }
             }
+            let seen = inp.get(if c < 6 { In::InLeft1 as u8 + c as u8 } else { In::EyeEnd as u8 });
+            let (come, passed) = (seen && !self.arrive[c], !seen && self.arrive[c]);
+            self.arrive[c] = seen;
+            // Every parcel slides past the eye for "full", unless that is dead.
+            if low {
+                self.blind[c] = 0;
+            } else if come {
+                self.blind[c] += 1;
+                if self.blind[c] >= 3 {
+                    self.fail(71 + c as u16 / 2);
+                }
+            }
             if c < 6 {
-                let seen = inp.get(In::InLeft1 as u8 + c as u8);
-                let (come, passed) = (seen && !self.arrive[c], !seen && self.arrive[c]);
                 let below = !low && self.low[c];
-                self.arrive[c] = seen;
+                if !seen {
+                    self.stand_t[c] = 0.0;
+                } else if self.main {
+                    self.stand_t[c] += dt;
+                    // Full up to the mouth, but the eye for that sees nothing.
+                    if self.stand_t[c] > STAND + LONG / vel && !low {
+                        self.fail(71 + c as u16 / 2);
+                    }
+                }
                 let (mut found, mut first) = (false, false);
                 for i in 0..self.sent_n {
                     let s = self.sent[i];
@@ -549,6 +624,11 @@ impl Auto {
                 self.list[i].bed = k + 1;
                 if self.dir[k] == 0 {
                     busy = true;
+                    if p.go {
+                        // The one before it was too near to turn the wheels.
+                        self.list[i].go = false;
+                        self.reject(i);
+                    }
                 } else {
                     let c = 2 * k + (self.dir[k] < 0) as usize;
                     self.list[i].gone = true;
@@ -584,13 +664,17 @@ impl Auto {
                     // Once its eye has seen it, the wheels stay with it.
                     self.list[next].go = p.eye == k + 1;
                 } else if p.eye == k + 1 {
-                    self.list[next].reject = true;
-                    self.refused = self.refused.wrapping_add(1);
+                    self.reject(next);
                 }
             }
         }
+        self.alone[k] = false;
         if !busy {
             self.dir[k] = want;
+        } else if self.leave[k] > 0.0 && next < self.n && want != self.dir[k] && BED[k] - self.list[next].pos < vel * vel / (2.0 * RAMP) + vel * REACT / 2.0 {
+            // The next one is too near: the belt waits until the bed is free.
+            self.hold = true;
+            self.alone[k] = true;
         }
         let off = (angle - self.dir[k] as f64 * r[set::Angle]).abs();
         if !busy && next < self.n && off > STEERED {

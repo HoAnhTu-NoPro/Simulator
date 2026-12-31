@@ -43,7 +43,7 @@ PANEL = {
     "PLC sorted": "stTrangThai.nSorted",
     "PLC missorted": "stTrangThai.nMissorted",
     "PLC not read": "stTrangThai.nUnread",
-    "PLC refused by a full chute": "stTrangThai.nRefused",
+    "PLC refused": "stTrangThai.nRefused",
     "PLC lost": "stTrangThai.nLost",
     "PLC unknown": "stTrangThai.nUnknown",
 }

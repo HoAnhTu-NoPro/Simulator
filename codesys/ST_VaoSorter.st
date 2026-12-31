@@ -8,7 +8,7 @@ STRUCT
     bMachineOk  : BOOL;  (* AXISSIM-WSR: Máy không va chạm *)
     bEyeMeter   : BOOL;  (* IO_Nap, DI 1: Kiện ở cuối băng tách *)
     bEyeScan    : BOOL;  (* IO_Nap, DI 2: Kiện vào máy quét *)
-    bPulse      : BOOL;  (* IO_Nap, DI 3: Xung đo băng, 25 mm mỗi cạnh *)
+    bPulse      : BOOL;  (* IO_Nap, DI 3: Xung đo băng, 50 mm mỗi cạnh *)
     bReadDone   : BOOL;  (* IO_Nap, DI 4: Đã đọc mã *)
     bNoRead     : BOOL;  (* IO_Nap, DI 5: Không đọc được mã *)
     bAddress1   : BOOL;  (* IO_Nap, DI 6: Địa chỉ, bit 1 *)

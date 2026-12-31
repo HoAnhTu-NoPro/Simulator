@@ -21,7 +21,7 @@ pub const BED_LEN: f64 = 650.0;
 /// End of the last belt, where the chute of the rejected parcels begins.
 pub const END: f64 = 4050.0;
 
-pub const EYE_METER: f64 = MAIN - 60.0;
+pub const EYE_METER: f64 = MAIN - 150.0;
 pub const EYE_SCAN: f64 = -2300.0;
 /// Line of the barcode scanner.
 pub const SCAN: f64 = -2150.0;
@@ -31,7 +31,7 @@ pub const EYE_END: f64 = 3950.0;
 // ---- chutes ----
 
 /// The open side of the line at a bed, from its start: here a chute begins.
-pub const MOUTH: (f64, f64) = (0.0, 980.0);
+pub const MOUTH: (f64, f64) = (-80.0, 1080.0);
 /// Along a chute, from the middle of its mouth, to the first eye.
 pub const EYE_ARRIVE: f64 = 420.0;
 /// A chute goes down by this much per mm.
@@ -40,7 +40,7 @@ pub const SLOPE: f64 = 0.12;
 pub const LAST: usize = 6;
 
 /// Distance between two edges of the belt encoder.
-pub const PULSE: f64 = 25.0;
+pub const PULSE: f64 = 50.0;
 
 /// Speeds of the first two belts, as parts of the speed of the main belt.
 const FEED_RATE: f64 = 0.32;
@@ -48,7 +48,7 @@ const METER_RATE: f64 = 0.6;
 /// Parcels slide down a chute with this speed.
 const SLIDE: f64 = 1200.0;
 /// Belts and wheels start and stop with this acceleration.
-const RAMP: f64 = 6000.0;
+pub const RAMP: f64 = 6000.0;
 /// Friction on rubber and on the rollers of a chute, as acceleration.
 const GRIP: f64 = 7500.0;
 const ROLLER_GRIP: f64 = 4000.0;
@@ -75,7 +75,7 @@ pub struct Parcel {
     /// Middle, and the angle of its length to the line in rad.
     pub at: [f64; 2],
     pub angle: f64,
-    pub vel: [f64; 2],
+    vel: [f64; 2],
     spin: f64,
     /// Length, width and height.
     pub size: [f64; 3],
@@ -157,21 +157,16 @@ impl Parcel {
     fn span(&self, f: impl Fn([f64; 2]) -> f64) -> (f64, f64) {
         self.corners().into_iter().map(f).fold((f64::MAX, f64::MIN), |(lo, hi), v| (lo.min(v), hi.max(v)))
     }
-    /// How deep the point `p` lies inside, and the way out for the parcel.
-    fn depth(&self, p: [f64; 2]) -> Option<(f64, [f64; 2])> {
+    /// How deep the point `p` lies inside along the length and the width, and the
+    /// ways out for the parcel.
+    fn depth(&self, p: [f64; 2]) -> Option<[(f64, [f64; 2]); 2]> {
         let d = [p[0] - self.at[0], p[1] - self.at[1]];
-        let mut best: Option<(f64, [f64; 2])> = None;
-        for (i, a) in self.axes().into_iter().enumerate() {
-            let q = d[0] * a[0] + d[1] * a[1];
-            let deep = self.size[i] / 2.0 - q.abs();
-            if deep <= 0.0 {
-                return None;
-            }
-            if best.is_none_or(|b| deep < b.0) {
-                best = Some((deep, a.map(|x| -x * q.signum())));
-            }
-        }
-        best
+        let axes = self.axes();
+        let list = [0, 1].map(|i| {
+            let q = d[0] * axes[i][0] + d[1] * axes[i][1];
+            (self.size[i] / 2.0 - q.abs(), axes[i].map(|x| -x * q.signum()))
+        });
+        (list[0].0 > 0.0 && list[1].0 > 0.0).then_some(list)
     }
     /// How deep both overlap, and the direction from `other` to this one.
     fn overlap(&self, other: &Parcel) -> Option<(f64, [f64; 2])> {
@@ -227,7 +222,7 @@ pub struct Line {
     /// Distance that the feeding, metering and main belt and each bed of wheels
     /// have run, and their speeds.
     pub travel: [f64; 6],
-    pub vel: [f64; 6],
+    vel: [f64; 6],
     /// Angles of the wheels in degrees.
     pub wheels: [f64; 3],
     encoder: f64,
@@ -242,8 +237,8 @@ pub struct Line {
     /// Taken off and put on by hand.
     pub taken: u32,
     pub added: u32,
-    pub crash: Option<&'static str>,
-    pub faults: u32,
+    crash: Option<&'static str>,
+    faults: u32,
 }
 
 /// Bits of `faults`, in the order of the table.
@@ -362,17 +357,23 @@ impl Line {
         if p.chute.is_none() {
             for k in 0..3 {
                 for side in [1.0, -1.0] {
-                    // The mouth begins and ends with an edge.
-                    if let Some((deep, out)) = p.depth([BED[k] + MOUTH.1, side * HALF]) {
-                        if deep > DENT {
-                            self.crash = Some("Kiện đâm vào mép máng: bánh xe rẽ không đủ hoặc xoay khi kiện đang ở trên bàn");
-                            return;
-                        }
+                    // The mouth begins with an edge along which a parcel slides.
+                    if let Some([a, b]) = p.depth([BED[k] + MOUTH.0, side * HALF]) {
+                        let (deep, out) = if a.0 < b.0 { a } else { b };
                         p.push(out, deep);
                     }
-                    if let Some((deep, out)) = p.depth([BED[k] + MOUTH.0, side * HALF]) {
-                        p.push(out, deep);
+                    // It ends with one that a parcel must not hit with more than
+                    // a corner.
+                    let Some([a, b]) = p.depth([BED[k] + MOUTH.1, side * HALF]) else { continue };
+                    let (near, other) = if a.0 < b.0 { (a, b) } else { (b, a) };
+                    let speed = p.vel[0].hypot(p.vel[1]);
+                    let head_on = -(p.vel[0] * near.1[0] + p.vel[1] * near.1[1]) > 0.5 * speed;
+                    if head_on && speed > BUMP / 2.0 && other.0 > DENT {
+                        self.crash = Some("Kiện đâm vào mép máng: bánh xe rẽ không đủ hoặc xoay khi kiện đang ở trên bàn");
+                        return;
                     }
+                    let (deep, out) = if head_on && other.0 <= DENT { other } else { near };
+                    p.push(out, deep);
                 }
             }
             let inside = |x: f64| BED.iter().any(|b| x > b + MOUTH.0 && x < b + MOUTH.1);
@@ -458,7 +459,7 @@ impl Line {
         self.parcels.push(Parcel { angle: 0.1 * (dice(id, 2) - 0.5), ..Line::parcel(id, at, length, r) });
     }
 
-    pub fn parcel(id: u64, at: [f64; 2], length: f64, r: &[f64]) -> Parcel {
+    fn parcel(id: u64, at: [f64; 2], length: f64, r: &[f64]) -> Parcel {
         let width = 150.0 + dice(id, 3) * (length.min(400.0) - 150.0);
         Parcel {
             id,
@@ -625,7 +626,7 @@ impl Machine for Line {
         if self.crash.is_some() {
             return;
         }
-        let on_belt = |x: f64| x > EYE_SCAN && !BED.iter().any(|b| (b - 50.0..b + MOUTH.1).contains(&x)) && x < EYE_END;
+        let on_belt = |x: f64| x > EYE_SCAN && !BED.iter().any(|b| (b - 600.0..b + MOUTH.1).contains(&x)) && x < EYE_END;
         if action == 0 {
             // Someone lifts off the parcel nearest to the first bed.
             let near = |p: &Parcel| (p.at[0] - BED[0]).abs();
@@ -656,5 +657,23 @@ impl Machine for Line {
     }
     fn names(&self, s: &Shown) -> Vec<(Point, &'static str)> {
         scene::names(s)
+    }
+}
+
+#[cfg(test)]
+impl Line {
+    /// Belts and wheels at full speed under one parcel of the given size.
+    pub fn with_parcel(at: [f64; 2], size: [f64; 3], vel: f64) -> Line {
+        let mut m = Line { vel: [0.0, 0.0, vel, vel, vel, vel], faults: 1 << fault::NO_PARCELS, ..Line::new() };
+        m.put(at, size, vel);
+        m
+    }
+    /// Whether parcel `i` touches the first and the second edge of the first mouths.
+    pub fn at_edge(&self, i: usize) -> [bool; 2] {
+        [MOUTH.0, MOUTH.1].map(|x| [HALF, -HALF].iter().any(|y| self.parcels[i].depth([BED[0] + x, *y]).is_some()))
+    }
+    pub fn put(&mut self, at: [f64; 2], size: [f64; 3], vel: f64) {
+        self.next_id += 1;
+        self.parcels.push(Parcel { size, vel: [vel, 0.0], ..Line::parcel(self.next_id, at, size[0], &[0.0; 32]) });
     }
 }

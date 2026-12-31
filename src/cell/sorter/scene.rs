@@ -13,7 +13,7 @@ const LIT: Color = rgb(0xFF3020);
 const UNLIT: Color = rgb(0x2E7D32);
 
 /// Low corners and widths of the enclosures of the I/O modules, in the order of the table.
-const IO_BOX: [(Point, f64); 4] = [([-2960.0, 400.0, 1000.0], 270.0), ([-310.0, 400.0, 1000.0], 250.0), ([1090.0, 400.0, 1000.0], 250.0), ([2490.0, 400.0, 1000.0], 250.0)];
+const IO_BOX: [(Point, f64); 4] = [([-2960.0, 400.0, 1000.0], 270.0), ([-300.0, 350.0, 1000.0], 250.0), ([1240.0, 350.0, 1000.0], 250.0), ([2640.0, 350.0, 1000.0], 250.0)];
 const CABINET: [f64; 2] = [-1900.0, 950.0];
 /// Radius and width of a wheel, and how many stand along and across a bed.
 const WHEEL: (f64, f64) = (42.0, 34.0);
@@ -106,10 +106,13 @@ fn main_line(m: &Line, c: &mut Scene) {
         c.belt(&[[x0 + 4.0, TOP], [x1 - 4.0, TOP]], y, m.travel[2]);
         // The side frame is open where a chute begins.
         let from = if k == 0 { x0 } else { BED[k - 1] + MOUTH.1 };
-        c.rails(&[[from, TOP], [x1, TOP]], y, 110.0);
+        let to = if k == 3 { x1 } else { x1 + MOUTH.0 };
+        c.rails(&[[from, TOP], [to, TOP]], y, 110.0);
         for side in [[-HALF - 45.0, -HALF - 4.0], [HALF + 4.0, HALF + 45.0]] {
-            if from > x0 {
-                c.block([x0, from], side, [TOP - 110.0, TOP - 14.0], STEEL);
+            for low in [[x0, from], [to, x1]] {
+                if low[1] > low[0] {
+                    c.block(low, side, [TOP - 130.0, TOP - 40.0], STEEL);
+                }
             }
         }
         c.legs(x1 - 60.0, [-HALF - 25.0, HALF + 25.0], TOP - 110.0);
@@ -184,7 +187,7 @@ fn slide(c: &mut Scene, k: usize, s: &Shown) {
     };
     // Its mouth is cut off along the side of the line.
     let start = |u: f64| if k == LAST { 0.0 } else { u };
-    let mut bar = |c: &mut Scene, s: [f64; 2], u: [f64; 2], up: [f64; 2], color: Color| {
+    let bar = |c: &mut Scene, s: [f64; 2], u: [f64; 2], up: [f64; 2], color: Color| {
         let ring = |z: f64| [at(s[0], u[0], z), at(s[1], u[0], z), at(s[1], u[1], z), at(s[0], u[1], z)];
         // Seen from above the corners must go against the clock.
         let turn = |r: [Point; 4]| if k < LAST && k % 2 == 1 { r } else { [r[3], r[2], r[1], r[0]] };
@@ -209,8 +212,8 @@ fn slide(c: &mut Scene, k: usize, s: &Shown) {
     }
     bar(c, [h.end, h.end + 25.0], [-half, half], [-60.0, 70.0], ORANGE);
     for s1 in [700.0, h.end - 200.0] {
-        for u in [-half - 15.0, half + 15.0] {
-            let [x, y, z] = at(s1, u, -90.0);
+        for u in [-half + 30.0, half - 30.0] {
+            let [x, y, z] = at(s1, u, -110.0);
             c.block([x - 30.0, x + 30.0], [y - 30.0, y + 30.0], [0.0, z], STEEL);
             c.block([x - 60.0, x + 60.0], [y - 60.0, y + 60.0], [0.0, 12.0], GREY);
         }

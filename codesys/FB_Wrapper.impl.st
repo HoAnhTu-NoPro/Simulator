@@ -87,6 +87,10 @@ ELSIF stVao.bStart AND NOT bChay THEN
     fGocChay := fViTri[1];
     fCho := fViTri[2];
     CASE nBuoc OF
+        50: (* cho kẹp thêm thời gian để mở *)
+            IF (fViTri[1] - fGocBuoc) * fChieu > VONG_KEP * 360 THEN
+                fGocBuoc := fViTri[1] - fChieu * VONG_KEP * 360;
+            END_IF
         55: (* bàn xoay có thể còn đang trôi *)
             fTam := fViTri[1];
             IF bDangChay[1] THEN
@@ -276,9 +280,9 @@ IF bChay THEN
                     nLoiMoi := 42;
                 ELSIF NOT stVao.bTableHome THEN
                     nLoiMoi := 22;
-                ELSIF NOT stVao.bPalletOn THEN
+                ELSIF NOT stVao.bPalletOn AND stVao.bGapOutFree THEN
                     fTg := 0;
-                    IF nBang = 20 AND stVao.bGapInFree AND stVao.bGapOutFree AND stVao.bClampShut THEN
+                    IF nBang = 20 AND stVao.bClampShut THEN
                         nBang := 30;
                         nBuoc := 20;
                     END_IF

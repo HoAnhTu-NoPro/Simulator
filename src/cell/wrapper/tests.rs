@@ -296,6 +296,75 @@ fn dead_sensors_and_cylinders() {
     }
 }
 
+/// Somebody turns the table by hand, and eyes that die at bad moments: the rollers
+/// stop, and the machine goes on after it is cleared.
+#[test]
+fn the_rollers_wait_for_table_and_eyes() {
+    for at in [10, 20, 150, 160] {
+        let mut g = quick();
+        g.set("fTake", 100.0);
+        fault(&mut g, Fault::NoPallets, at == 10);
+        g.start();
+        g.until(150.0, |g| step(g) == at && (at != 150 || count(g, GOOD) == 1));
+        g.run(0.5);
+        let turned = g.d[TABLE].pos - g.d[TABLE].offset + 2.0;
+        g.d[TABLE].manual_move(turned, 10.0, 60.0).unwrap();
+        fails(&mut g, 1.0, 22);
+        fault(&mut g, Fault::NoPallets, false);
+        g.recover();
+        g.set("fTake", 1.0);
+        let before = count(&g, GOOD);
+        g.until(120.0, |g| count(g, GOOD) > before);
+    }
+    for (f, at, code) in [(Fault::OnDead, 22, 21), (Fault::GapDead, 4, 21), (Fault::GapDead, 160, 60)] {
+        let mut g = quick();
+        g.start();
+        g.until(60.0, |g| step(g) == at);
+        fault(&mut g, f, true);
+        fails(&mut g, 30.0, code);
+        fault(&mut g, f, false);
+        again(&mut g);
+        g.until(90.0, |g| count(g, GOOD) == 1);
+        assert_eq!(count(&g, BAD), 0);
+    }
+    // A pallet in the gap of a table that is not at home.
+    let mut g = quick();
+    g.start();
+    g.until(30.0, |g| step(g) == 20);
+    g.run(2.0);
+    g.s.set_auto(false);
+    g.d[TABLE].manual_move(2.0, 10.0, 60.0).unwrap();
+    g.run(1.0);
+    g.s.set_auto(true);
+    g.press(START);
+    assert_eq!((g.status().error, g.crash()), (21, None));
+}
+
+/// The film tears late in a plan that just fits, so the turns do not suffice.
+#[test]
+fn the_table_comes_to_its_last_home() {
+    let mut g = quick();
+    g.set("fLoadLow", 2000.0);
+    g.set("fLoadHigh", 2000.0);
+    g.start();
+    g.until(30.0, |g| step(g) == 60);
+    for (name, v) in [("fFootWraps", 10.0), ("fTopWraps", 10.0), ("fOverlap", 80.0)] {
+        g.set(name, v);
+    }
+    g.run(24.0);
+    g.set("fTension", 300.0);
+    fails(&mut g, 2.0, 40);
+    g.set("fTension", 120.0);
+    g.run(2.0);
+    act(&mut g, 1);
+    again(&mut g);
+    fails(&mut g, 200.0, 43);
+    assert!(step(&g) > 60);
+    g.set("fOverlap", 50.0);
+    g.recover();
+    g.until(150.0, |g| count(g, GOOD) == 1);
+}
+
 #[test]
 fn no_pallets_is_no_error() {
     let mut g = quick();

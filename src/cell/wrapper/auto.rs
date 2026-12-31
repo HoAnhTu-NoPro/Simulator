@@ -107,6 +107,8 @@ impl Program for Auto {
             self.ramp = axes[TABLE].pos;
             self.rest = axes[CARRIAGE].pos;
             match self.step {
+                // The clamp gets its time to open once more.
+                50 if (axes[TABLE].pos - self.begin) * self.way > HELD * 360.0 => self.begin = axes[TABLE].pos - self.way * HELD * 360.0,
                 // The table may still run out.
                 55 => self.goal[TABLE] = (axes[TABLE].pos + if axes[TABLE].moving { self.way * ramp } else { 0.0 }).clamp(0.0, FAR),
                 // A pallet that stopped on its way: where is it now? It cannot fill
@@ -330,9 +332,9 @@ impl Auto {
                         first(fail, 42);
                     } else if !on(In::TableHome) {
                         first(fail, 22);
-                    } else if !on(In::PalletOn) {
+                    } else if !on(In::PalletOn) && on(In::GapOutFree) {
                         self.t = 0.0;
-                        if self.feed == 20 && on(In::GapInFree) && on(In::GapOutFree) && on(In::ClampShut) {
+                        if self.feed == 20 && on(In::ClampShut) {
                             self.feed = 30;
                             self.to(20);
                         }

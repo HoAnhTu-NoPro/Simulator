@@ -75,8 +75,8 @@ IO = [
         "DI 9": "stVao.bWipeHome",
         "DO 1": "stRa.bTableRun",
         "DO 2": "stRa.bClampOpen",
-        "DO 3": "stRa.bCutter",
-        "DO 4": "stRa.bWireHeat",
+        "DO 3": "stRa.bWireHeat",
+        "DO 4": "stRa.bCutter",
         "DO 5": "stRa.bWiper",
     }),
     ("IO_CotMang", {

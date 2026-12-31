@@ -87,9 +87,9 @@ pub static SPEC: Spec = Spec {
         StepList { name: "Băng ra", var: "Out", english: "outfeed", text: out_text },
     ],
     counters: &[
-        Counter { name: "Đạt", var: "Good", english: "good pallets" },
-        Counter { name: "Không đạt", var: "Bad", english: "bad pallets" },
-        Counter { name: "Đứt màng", var: "Breaks", english: "film breaks" },
+        Counter { name: "Pallet đạt", var: "Good", english: "good pallets" },
+        Counter { name: "Pallet không đạt", var: "Bad", english: "bad pallets" },
+        Counter { name: "Lần đứt màng", var: "Breaks", english: "film breaks" },
         Counter { name: "Vòng quấn", var: "Turns", english: "turns of this pallet" },
         Counter { name: "Cao tải (mm)", var: "Height", english: "load height (mm)" },
     ],

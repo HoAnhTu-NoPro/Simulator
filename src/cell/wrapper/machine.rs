@@ -116,8 +116,6 @@ impl Load {
     fn judge(&self, layers: f64, foot: f64) -> bool {
         let need = |z: f64| if z < FOOT_ZONE { foot.max(layers) } else { layers };
         let middle = |b: usize| (b as f64 + 0.5) * BAND;
-        #[cfg(test)]
-        eprintln!("JUDGE {} {:?}", self.tail, (0..40).map(|b| self.layers(b)).collect::<Vec<_>>());
         !self.tail && (0..BANDS).take_while(|b| middle(*b) < self.height).all(|b| self.layers(b) as f64 >= need(middle(b)).round())
     }
 }

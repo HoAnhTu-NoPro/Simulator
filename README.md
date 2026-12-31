@@ -13,7 +13,7 @@ Khi PLC đưa drive lên OP, trục tự chuyển về điều khiển bởi PLC
 
 ## Cài đặt
 
-1. Tải [`AxisSim-Setup-0.9.0.exe`](https://github.com/HoAnhTu-NoPro/Simulator/raw/main/bo-cai/AxisSim-Setup-0.9.0.exe) (thư mục `bo-cai` của kho này) rồi mở lên. Bộ cài không cần quyền admin, chép vào `%LOCALAPPDATA%\Programs\AxisSim`.
+1. Tải [`AxisSim-Setup-0.9.1.exe`](https://github.com/HoAnhTu-NoPro/Simulator/raw/main/bo-cai/AxisSim-Setup-0.9.1.exe) (thư mục `bo-cai` của kho này) rồi mở lên. Bộ cài không cần quyền admin, chép vào `%LOCALAPPDATA%\Programs\AxisSim`.
 2. Cập nhật: đóng AxisSim rồi chạy bộ cài bản mới. File cài đặt `axissim.json` được giữ nguyên.
 3. Muốn nối với CODESYS thì cần thêm [Npcap](https://npcap.com). Bộ cài sẽ nhắc nếu máy chưa có.
 
@@ -118,7 +118,7 @@ Nút **Bảng gán biến PLC** liệt kê từng kênh DI, DO với biến mẫ
 - Khi máy dừng, các nút chạy tay trong cửa sổ điều khiển từng trục qua PLC.
 - Mã lỗi: 1 dừng khẩn cấp, 2 va chạm, 3 trục servo chưa sẵn sàng, 10 / 20 / 30 / 40 quá thời gian ở trạm xoay / xếp hàng / thả lớp / pallet.
 
-`FB_Palletizer` đã được so từng chu kỳ với chu trình trong AxisSim bằng một bộ dịch ST riêng, và project tạo bằng script build được 0 lỗi trên CODESYS 3.5 SP19 Patch 5. Chu trình chưa được chạy trên PLC.
+`FB_Palletizer` đã được so từng chu kỳ với chu trình trong AxisSim bằng một bộ dịch ST riêng, và project tạo bằng script build được 0 lỗi trên CODESYS 3.5 SP19 Patch 5. Trên CODESYS Control Win, máy đã xếp xong 3 pallet liên tiếp không có mã lỗi: pallet đầu 147 giây, các pallet sau khoảng 121 giây.
 
 ## Nối với CODESYS
 

@@ -30,6 +30,8 @@ pub struct Station {
     /// The built-in program runs whenever no PLC does.
     auto_mode: bool,
     plc: bool,
+    /// A PLC runs a drive or an I/O module, even if this panel is not in OP.
+    held: bool,
     /// Outputs as they act on the machine.
     out: Bits,
     /// Outputs of the remote modules, copied in before each run.
@@ -50,6 +52,7 @@ impl Station {
             recipe: Recipe::default(),
             auto_mode: true,
             plc: false,
+            held: false,
             out: Bits::default(),
             remote: Bits::default(),
             goals: [None; 3],
@@ -60,7 +63,7 @@ impl Station {
     }
 
     pub fn source(&self) -> Source {
-        match (self.plc, self.auto_mode) {
+        match (self.plc || self.held, self.auto_mode) {
             (true, _) => Source::Plc,
             (_, true) => Source::Auto,
             _ => Source::Manual,
@@ -72,8 +75,21 @@ impl Station {
         if on != self.auto_mode {
             self.auto_mode = on;
             self.auto = Auto::new();
-            if !self.plc {
+            if self.source() != Source::Plc {
                 self.out = Bits::default();
+            }
+        }
+    }
+
+    /// Tells the station whether a PLC runs any other slave of the machine. The slaves
+    /// reach OP one after the other, and the built-in program must not take back the
+    /// drives that are already there.
+    pub fn hold(&mut self, held: bool) {
+        if held != self.held {
+            self.held = held;
+            if !self.plc {
+                self.forget_plc();
+                self.auto_mode = false;
             }
         }
     }
@@ -107,7 +123,7 @@ impl Station {
 
     /// Steps and counters of the program that runs the machine.
     pub fn status(&self) -> Status {
-        if !self.plc {
+        if self.source() != Source::Plc {
             return self.auto.status;
         }
         let v = |sub: u8| self.od.val(0x2011, sub) as u16;

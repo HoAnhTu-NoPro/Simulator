@@ -230,6 +230,7 @@ impl Bus {
                 r.device.drive(&mut out);
             }
             p.device.remote = out;
+            p.device.hold(self.slaves.iter().any(|s| s.state == AL_OP) || self.remotes.iter().any(|r| r.state == AL_OP));
             p.device.run(self.slaves.iter_mut().map(|s| &mut s.device).collect(), t);
             let inputs = p.device.inputs();
             self.remotes.iter_mut().for_each(|r| r.device.sense(inputs));
@@ -1157,5 +1158,43 @@ mod tests {
         assert_eq!(count(&mut b), 4);
         b.set_online(5);
         assert_eq!(count(&mut b), 5);
+    }
+
+    /// A master brings the drives to OP a moment before the panel. The built-in
+    /// program must not take them back in between.
+    #[test]
+    fn drives_stay_with_the_plc_while_the_network_starts() {
+        use crate::pallet::Source;
+        let mut b = Bus::open(Function::Pallet, &crate::config::Config::default().pallet);
+        assert_eq!(count(&mut b), 7);
+        let mut t = 0.0;
+        let mut wait = |b: &mut Bus| {
+            for _ in 0..25 {
+                t += 0.004;
+                b.advance(t);
+            }
+            t
+        };
+        wait(&mut b);
+        assert!(b.slaves.iter().all(|s| s.device.is_manual()), "the program runs without a PLC");
+        for i in 0..3 {
+            let t = wait(&mut b);
+            to_op(&mut b.slaves[i], t);
+            wait(&mut b);
+            assert!(!b.slaves[i].device.is_manual(), "drive {i} was taken back");
+        }
+        let t = wait(&mut b);
+        to_op(b.pallet.as_mut().unwrap(), t);
+        wait(&mut b);
+        assert!(b.slaves.iter().all(|s| !s.device.is_manual()));
+        // The other way round: the panel leaves first, and the machine stays at rest.
+        b.pallet.as_mut().unwrap().write(0x120, &[AL_SAFEOP, 0], t);
+        wait(&mut b);
+        assert!(b.slaves.iter().all(|s| !s.device.is_manual()));
+        b.slaves.iter_mut().for_each(|s| {
+            s.write(0x120, &[AL_SAFEOP, 0], t);
+        });
+        wait(&mut b);
+        assert!(b.pallet.as_ref().unwrap().device.source() == Source::Manual);
     }
 }

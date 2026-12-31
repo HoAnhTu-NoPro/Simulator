@@ -656,6 +656,458 @@
           <ConfigData>050C000000000000</ConfigData>
         </Eeprom>
       </Device>
+      <Device Physics="YY">
+        <Type ProductCode="#x00040208" RevisionNo="#x00010000">AXISSIM-WSR</Type>
+        <Name LcId="1033">AxisSim wheel sorter operator panel</Name>
+        <Info>
+          <StateMachine>
+            <Timeout>
+              <PreopTimeout>5000</PreopTimeout>
+              <SafeopOpTimeout>10000</SafeopOpTimeout>
+              <BackToInitTimeout>5000</BackToInitTimeout>
+              <BackToSafeopTimeout>1000</BackToSafeopTimeout>
+            </Timeout>
+          </StateMachine>
+          <Mailbox>
+            <Timeout>
+              <RequestTimeout>500</RequestTimeout>
+              <ResponseTimeout>5000</ResponseTimeout>
+            </Timeout>
+          </Mailbox>
+        </Info>
+        <GroupType>SimDrives</GroupType>
+        <Fmmu>Outputs</Fmmu>
+        <Fmmu>Inputs</Fmmu>
+        <Fmmu>MBoxState</Fmmu>
+        <Sm MinSize="128" MaxSize="128" DefaultSize="128" StartAddress="#x1000" ControlByte="#x26" Enable="1">MBoxOut</Sm>
+        <Sm MinSize="128" MaxSize="128" DefaultSize="128" StartAddress="#x1080" ControlByte="#x22" Enable="1">MBoxIn</Sm>
+        <Sm DefaultSize="26" StartAddress="#x1100" ControlByte="#x64" Enable="1">Outputs</Sm>
+        <Sm DefaultSize="22" StartAddress="#x1400" ControlByte="#x20" Enable="1">Inputs</Sm>
+        <RxPdo Fixed="0" Mandatory="1" Sm="2">
+          <Index>#x1600</Index>
+          <Name>Machine outputs</Name>
+          <Entry><Index>#x2010</Index><SubIndex>31</SubIndex><BitLen>1</BitLen><Name>DO lamp green</Name><DataType>BOOL</DataType></Entry>
+          <Entry><Index>#x2010</Index><SubIndex>32</SubIndex><BitLen>1</BitLen><Name>DO lamp red</Name><DataType>BOOL</DataType></Entry>
+          <Entry><Index>#x0</Index><BitLen>6</BitLen></Entry>
+          <Entry><Index>#x0</Index><BitLen>8</BitLen></Entry>
+          <Entry><Index>#x2011</Index><SubIndex>1</SubIndex><BitLen>16</BitLen><Name>PLC running</Name><DataType>UINT</DataType></Entry>
+          <Entry><Index>#x2011</Index><SubIndex>2</SubIndex><BitLen>16</BitLen><Name>PLC error ID</Name><DataType>UINT</DataType></Entry>
+          <Entry><Index>#x2011</Index><SubIndex>3</SubIndex><BitLen>16</BitLen><Name>PLC step infeed</Name><DataType>UINT</DataType></Entry>
+          <Entry><Index>#x2011</Index><SubIndex>4</SubIndex><BitLen>16</BitLen><Name>PLC step bed 1</Name><DataType>UINT</DataType></Entry>
+          <Entry><Index>#x2011</Index><SubIndex>5</SubIndex><BitLen>16</BitLen><Name>PLC step bed 2</Name><DataType>UINT</DataType></Entry>
+          <Entry><Index>#x2011</Index><SubIndex>6</SubIndex><BitLen>16</BitLen><Name>PLC step bed 3</Name><DataType>UINT</DataType></Entry>
+          <Entry><Index>#x2011</Index><SubIndex>7</SubIndex><BitLen>16</BitLen><Name>PLC sorted</Name><DataType>UINT</DataType></Entry>
+          <Entry><Index>#x2011</Index><SubIndex>8</SubIndex><BitLen>16</BitLen><Name>PLC missorted</Name><DataType>UINT</DataType></Entry>
+          <Entry><Index>#x2011</Index><SubIndex>9</SubIndex><BitLen>16</BitLen><Name>PLC not read</Name><DataType>UINT</DataType></Entry>
+          <Entry><Index>#x2011</Index><SubIndex>10</SubIndex><BitLen>16</BitLen><Name>PLC refused</Name><DataType>UINT</DataType></Entry>
+          <Entry><Index>#x2011</Index><SubIndex>11</SubIndex><BitLen>16</BitLen><Name>PLC lost</Name><DataType>UINT</DataType></Entry>
+          <Entry><Index>#x2011</Index><SubIndex>12</SubIndex><BitLen>16</BitLen><Name>PLC unknown</Name><DataType>UINT</DataType></Entry>
+        </RxPdo>
+        <TxPdo Fixed="0" Mandatory="1" Sm="3">
+          <Index>#x1A00</Index>
+          <Name>Machine inputs</Name>
+          <Entry><Index>#x2000</Index><SubIndex>1</SubIndex><BitLen>1</BitLen><Name>DI button start</Name><DataType>BOOL</DataType></Entry>
+          <Entry><Index>#x2000</Index><SubIndex>2</SubIndex><BitLen>1</BitLen><Name>DI button stop</Name><DataType>BOOL</DataType></Entry>
+          <Entry><Index>#x2000</Index><SubIndex>3</SubIndex><BitLen>1</BitLen><Name>DI button reset</Name><DataType>BOOL</DataType></Entry>
+          <Entry><Index>#x2000</Index><SubIndex>4</SubIndex><BitLen>1</BitLen><Name>DI emergency stop OK</Name><DataType>BOOL</DataType></Entry>
+          <Entry><Index>#x2000</Index><SubIndex>5</SubIndex><BitLen>1</BitLen><Name>DI machine OK</Name><DataType>BOOL</DataType></Entry>
+          <Entry><Index>#x0</Index><BitLen>3</BitLen></Entry>
+          <Entry><Index>#x0</Index><BitLen>8</BitLen></Entry>
+          <Entry><Index>#x2001</Index><SubIndex>1</SubIndex><BitLen>32</BitLen><Name>Recipe belt velocity (mm/s)</Name><DataType>REAL</DataType></Entry>
+          <Entry><Index>#x2001</Index><SubIndex>2</SubIndex><BitLen>32</BitLen><Name>Recipe parcel gap (mm)</Name><DataType>REAL</DataType></Entry>
+          <Entry><Index>#x2001</Index><SubIndex>3</SubIndex><BitLen>32</BitLen><Name>Recipe steering velocity (deg/s)</Name><DataType>REAL</DataType></Entry>
+          <Entry><Index>#x2001</Index><SubIndex>4</SubIndex><BitLen>32</BitLen><Name>Recipe steering acceleration (deg/s2)</Name><DataType>REAL</DataType></Entry>
+          <Entry><Index>#x2001</Index><SubIndex>5</SubIndex><BitLen>32</BitLen><Name>Recipe steering angle (deg)</Name><DataType>REAL</DataType></Entry>
+        </TxPdo>
+        <Mailbox DataLinkLayer="1">
+          <CoE SdoInfo="0" PdoAssign="0" PdoConfig="1" CompleteAccess="0"/>
+        </Mailbox>
+        <Dc>
+          <OpMode>
+            <Name>FreeRun</Name>
+            <Desc>Free run (recommended)</Desc>
+            <AssignActivate>#x0000</AssignActivate>
+          </OpMode>
+          <OpMode>
+            <Name>DcSync</Name>
+            <Desc>DC synchronous</Desc>
+            <AssignActivate>#x0300</AssignActivate>
+            <CycleTimeSync0 Factor="1">0</CycleTimeSync0>
+            <ShiftTimeSync0>0</ShiftTimeSync0>
+          </OpMode>
+        </Dc>
+        <Eeprom>
+          <ByteSize>2048</ByteSize>
+          <ConfigData>050C000000000000</ConfigData>
+        </Eeprom>
+      </Device>
+      <Device Physics="YY">
+        <Type ProductCode="#x00040209" RevisionNo="#x00010000">AXISSIM-ASR</Type>
+        <Name LcId="1033">AxisSim storage crane operator panel</Name>
+        <Info>
+          <StateMachine>
+            <Timeout>
+              <PreopTimeout>5000</PreopTimeout>
+              <SafeopOpTimeout>10000</SafeopOpTimeout>
+              <BackToInitTimeout>5000</BackToInitTimeout>
+              <BackToSafeopTimeout>1000</BackToSafeopTimeout>
+            </Timeout>
+          </StateMachine>
+          <Mailbox>
+            <Timeout>
+              <RequestTimeout>500</RequestTimeout>
+              <ResponseTimeout>5000</ResponseTimeout>
+            </Timeout>
+          </Mailbox>
+        </Info>
+        <GroupType>SimDrives</GroupType>
+        <Fmmu>Outputs</Fmmu>
+        <Fmmu>Inputs</Fmmu>
+        <Fmmu>MBoxState</Fmmu>
+        <Sm MinSize="128" MaxSize="128" DefaultSize="128" StartAddress="#x1000" ControlByte="#x26" Enable="1">MBoxOut</Sm>
+        <Sm MinSize="128" MaxSize="128" DefaultSize="128" StartAddress="#x1080" ControlByte="#x22" Enable="1">MBoxIn</Sm>
+        <Sm DefaultSize="26" StartAddress="#x1100" ControlByte="#x64" Enable="1">Outputs</Sm>
+        <Sm DefaultSize="62" StartAddress="#x1400" ControlByte="#x20" Enable="1">Inputs</Sm>
+        <RxPdo Fixed="0" Mandatory="1" Sm="2">
+          <Index>#x1600</Index>
+          <Name>Machine outputs</Name>
+          <Entry><Index>#x2010</Index><SubIndex>31</SubIndex><BitLen>1</BitLen><Name>DO lamp green</Name><DataType>BOOL</DataType></Entry>
+          <Entry><Index>#x2010</Index><SubIndex>32</SubIndex><BitLen>1</BitLen><Name>DO lamp red</Name><DataType>BOOL</DataType></Entry>
+          <Entry><Index>#x0</Index><BitLen>6</BitLen></Entry>
+          <Entry><Index>#x0</Index><BitLen>8</BitLen></Entry>
+          <Entry><Index>#x2011</Index><SubIndex>1</SubIndex><BitLen>16</BitLen><Name>PLC running</Name><DataType>UINT</DataType></Entry>
+          <Entry><Index>#x2011</Index><SubIndex>2</SubIndex><BitLen>16</BitLen><Name>PLC error ID</Name><DataType>UINT</DataType></Entry>
+          <Entry><Index>#x2011</Index><SubIndex>3</SubIndex><BitLen>16</BitLen><Name>PLC step crane</Name><DataType>UINT</DataType></Entry>
+          <Entry><Index>#x2011</Index><SubIndex>4</SubIndex><BitLen>16</BitLen><Name>PLC step job</Name><DataType>UINT</DataType></Entry>
+          <Entry><Index>#x2011</Index><SubIndex>5</SubIndex><BitLen>16</BitLen><Name>PLC step infeed</Name><DataType>UINT</DataType></Entry>
+          <Entry><Index>#x2011</Index><SubIndex>6</SubIndex><BitLen>16</BitLen><Name>PLC step outfeed</Name><DataType>UINT</DataType></Entry>
+          <Entry><Index>#x2011</Index><SubIndex>7</SubIndex><BitLen>16</BitLen><Name>PLC stored</Name><DataType>UINT</DataType></Entry>
+          <Entry><Index>#x2011</Index><SubIndex>8</SubIndex><BitLen>16</BitLen><Name>PLC retrieved</Name><DataType>UINT</DataType></Entry>
+          <Entry><Index>#x2011</Index><SubIndex>9</SubIndex><BitLen>16</BitLen><Name>PLC stock</Name><DataType>UINT</DataType></Entry>
+          <Entry><Index>#x2011</Index><SubIndex>10</SubIndex><BitLen>16</BitLen><Name>PLC double cycles</Name><DataType>UINT</DataType></Entry>
+          <Entry><Index>#x2011</Index><SubIndex>11</SubIndex><BitLen>16</BitLen><Name>PLC returned</Name><DataType>UINT</DataType></Entry>
+          <Entry><Index>#x2011</Index><SubIndex>12</SubIndex><BitLen>16</BitLen><Name>PLC mismatches</Name><DataType>UINT</DataType></Entry>
+        </RxPdo>
+        <TxPdo Fixed="0" Mandatory="1" Sm="3">
+          <Index>#x1A00</Index>
+          <Name>Machine inputs</Name>
+          <Entry><Index>#x2000</Index><SubIndex>1</SubIndex><BitLen>1</BitLen><Name>DI button start</Name><DataType>BOOL</DataType></Entry>
+          <Entry><Index>#x2000</Index><SubIndex>2</SubIndex><BitLen>1</BitLen><Name>DI button stop</Name><DataType>BOOL</DataType></Entry>
+          <Entry><Index>#x2000</Index><SubIndex>3</SubIndex><BitLen>1</BitLen><Name>DI button reset</Name><DataType>BOOL</DataType></Entry>
+          <Entry><Index>#x2000</Index><SubIndex>4</SubIndex><BitLen>1</BitLen><Name>DI emergency stop OK</Name><DataType>BOOL</DataType></Entry>
+          <Entry><Index>#x2000</Index><SubIndex>5</SubIndex><BitLen>1</BitLen><Name>DI machine OK</Name><DataType>BOOL</DataType></Entry>
+          <Entry><Index>#x0</Index><BitLen>3</BitLen></Entry>
+          <Entry><Index>#x0</Index><BitLen>8</BitLen></Entry>
+          <Entry><Index>#x2001</Index><SubIndex>1</SubIndex><BitLen>32</BitLen><Name>Recipe stock target A</Name><DataType>REAL</DataType></Entry>
+          <Entry><Index>#x2001</Index><SubIndex>2</SubIndex><BitLen>32</BitLen><Name>Recipe stock target B</Name><DataType>REAL</DataType></Entry>
+          <Entry><Index>#x2001</Index><SubIndex>3</SubIndex><BitLen>32</BitLen><Name>Recipe stock target C</Name><DataType>REAL</DataType></Entry>
+          <Entry><Index>#x2001</Index><SubIndex>4</SubIndex><BitLen>32</BitLen><Name>Recipe X velocity (mm/s)</Name><DataType>REAL</DataType></Entry>
+          <Entry><Index>#x2001</Index><SubIndex>5</SubIndex><BitLen>32</BitLen><Name>Recipe X acceleration (mm/s2)</Name><DataType>REAL</DataType></Entry>
+          <Entry><Index>#x2001</Index><SubIndex>6</SubIndex><BitLen>32</BitLen><Name>Recipe Z velocity (mm/s)</Name><DataType>REAL</DataType></Entry>
+          <Entry><Index>#x2001</Index><SubIndex>7</SubIndex><BitLen>32</BitLen><Name>Recipe Z acceleration (mm/s2)</Name><DataType>REAL</DataType></Entry>
+          <Entry><Index>#x2001</Index><SubIndex>8</SubIndex><BitLen>32</BitLen><Name>Recipe fork velocity (mm/s)</Name><DataType>REAL</DataType></Entry>
+          <Entry><Index>#x2001</Index><SubIndex>9</SubIndex><BitLen>32</BitLen><Name>Recipe fork acceleration (mm/s2)</Name><DataType>REAL</DataType></Entry>
+          <Entry><Index>#x2001</Index><SubIndex>10</SubIndex><BitLen>32</BitLen><Name>Recipe X of column 1 (mm)</Name><DataType>REAL</DataType></Entry>
+          <Entry><Index>#x2001</Index><SubIndex>11</SubIndex><BitLen>32</BitLen><Name>Recipe column pitch (mm)</Name><DataType>REAL</DataType></Entry>
+          <Entry><Index>#x2001</Index><SubIndex>12</SubIndex><BitLen>32</BitLen><Name>Recipe Z of level 1 (mm)</Name><DataType>REAL</DataType></Entry>
+          <Entry><Index>#x2001</Index><SubIndex>13</SubIndex><BitLen>32</BitLen><Name>Recipe level pitch (mm)</Name><DataType>REAL</DataType></Entry>
+          <Entry><Index>#x2001</Index><SubIndex>14</SubIndex><BitLen>32</BitLen><Name>Recipe Z of the conveyors (mm)</Name><DataType>REAL</DataType></Entry>
+          <Entry><Index>#x2001</Index><SubIndex>15</SubIndex><BitLen>32</BitLen><Name>Recipe fork reach (mm)</Name><DataType>REAL</DataType></Entry>
+        </TxPdo>
+        <Mailbox DataLinkLayer="1">
+          <CoE SdoInfo="0" PdoAssign="0" PdoConfig="1" CompleteAccess="0"/>
+        </Mailbox>
+        <Dc>
+          <OpMode>
+            <Name>FreeRun</Name>
+            <Desc>Free run (recommended)</Desc>
+            <AssignActivate>#x0000</AssignActivate>
+          </OpMode>
+          <OpMode>
+            <Name>DcSync</Name>
+            <Desc>DC synchronous</Desc>
+            <AssignActivate>#x0300</AssignActivate>
+            <CycleTimeSync0 Factor="1">0</CycleTimeSync0>
+            <ShiftTimeSync0>0</ShiftTimeSync0>
+          </OpMode>
+        </Dc>
+        <Eeprom>
+          <ByteSize>2048</ByteSize>
+          <ConfigData>050C000000000000</ConfigData>
+        </Eeprom>
+      </Device>
+      <Device Physics="YY">
+        <Type ProductCode="#x0004020A" RevisionNo="#x00010000">AXISSIM-FIL</Type>
+        <Name LcId="1033">AxisSim filling and capping machine operator panel</Name>
+        <Info>
+          <StateMachine>
+            <Timeout>
+              <PreopTimeout>5000</PreopTimeout>
+              <SafeopOpTimeout>10000</SafeopOpTimeout>
+              <BackToInitTimeout>5000</BackToInitTimeout>
+              <BackToSafeopTimeout>1000</BackToSafeopTimeout>
+            </Timeout>
+          </StateMachine>
+          <Mailbox>
+            <Timeout>
+              <RequestTimeout>500</RequestTimeout>
+              <ResponseTimeout>5000</ResponseTimeout>
+            </Timeout>
+          </Mailbox>
+        </Info>
+        <GroupType>SimDrives</GroupType>
+        <Fmmu>Outputs</Fmmu>
+        <Fmmu>Inputs</Fmmu>
+        <Fmmu>MBoxState</Fmmu>
+        <Sm MinSize="128" MaxSize="128" DefaultSize="128" StartAddress="#x1000" ControlByte="#x26" Enable="1">MBoxOut</Sm>
+        <Sm MinSize="128" MaxSize="128" DefaultSize="128" StartAddress="#x1080" ControlByte="#x22" Enable="1">MBoxIn</Sm>
+        <Sm DefaultSize="24" StartAddress="#x1100" ControlByte="#x64" Enable="1">Outputs</Sm>
+        <Sm DefaultSize="54" StartAddress="#x1400" ControlByte="#x20" Enable="1">Inputs</Sm>
+        <RxPdo Fixed="0" Mandatory="1" Sm="2">
+          <Index>#x1600</Index>
+          <Name>Machine outputs</Name>
+          <Entry><Index>#x2010</Index><SubIndex>31</SubIndex><BitLen>1</BitLen><Name>DO lamp green</Name><DataType>BOOL</DataType></Entry>
+          <Entry><Index>#x2010</Index><SubIndex>32</SubIndex><BitLen>1</BitLen><Name>DO lamp red</Name><DataType>BOOL</DataType></Entry>
+          <Entry><Index>#x0</Index><BitLen>6</BitLen></Entry>
+          <Entry><Index>#x0</Index><BitLen>8</BitLen></Entry>
+          <Entry><Index>#x2011</Index><SubIndex>1</SubIndex><BitLen>16</BitLen><Name>PLC running</Name><DataType>UINT</DataType></Entry>
+          <Entry><Index>#x2011</Index><SubIndex>2</SubIndex><BitLen>16</BitLen><Name>PLC error ID</Name><DataType>UINT</DataType></Entry>
+          <Entry><Index>#x2011</Index><SubIndex>3</SubIndex><BitLen>16</BitLen><Name>PLC step filling</Name><DataType>UINT</DataType></Entry>
+          <Entry><Index>#x2011</Index><SubIndex>4</SubIndex><BitLen>16</BitLen><Name>PLC step pump</Name><DataType>UINT</DataType></Entry>
+          <Entry><Index>#x2011</Index><SubIndex>5</SubIndex><BitLen>16</BitLen><Name>PLC step capping</Name><DataType>UINT</DataType></Entry>
+          <Entry><Index>#x2011</Index><SubIndex>6</SubIndex><BitLen>16</BitLen><Name>PLC step check</Name><DataType>UINT</DataType></Entry>
+          <Entry><Index>#x2011</Index><SubIndex>7</SubIndex><BitLen>16</BitLen><Name>PLC filled</Name><DataType>UINT</DataType></Entry>
+          <Entry><Index>#x2011</Index><SubIndex>8</SubIndex><BitLen>16</BitLen><Name>PLC capped</Name><DataType>UINT</DataType></Entry>
+          <Entry><Index>#x2011</Index><SubIndex>9</SubIndex><BitLen>16</BitLen><Name>PLC good</Name><DataType>UINT</DataType></Entry>
+          <Entry><Index>#x2011</Index><SubIndex>10</SubIndex><BitLen>16</BitLen><Name>PLC wrong weight</Name><DataType>UINT</DataType></Entry>
+          <Entry><Index>#x2011</Index><SubIndex>11</SubIndex><BitLen>16</BitLen><Name>PLC bad cap</Name><DataType>UINT</DataType></Entry>
+        </RxPdo>
+        <TxPdo Fixed="0" Mandatory="1" Sm="3">
+          <Index>#x1A00</Index>
+          <Name>Machine inputs</Name>
+          <Entry><Index>#x2000</Index><SubIndex>1</SubIndex><BitLen>1</BitLen><Name>DI button start</Name><DataType>BOOL</DataType></Entry>
+          <Entry><Index>#x2000</Index><SubIndex>2</SubIndex><BitLen>1</BitLen><Name>DI button stop</Name><DataType>BOOL</DataType></Entry>
+          <Entry><Index>#x2000</Index><SubIndex>3</SubIndex><BitLen>1</BitLen><Name>DI button reset</Name><DataType>BOOL</DataType></Entry>
+          <Entry><Index>#x2000</Index><SubIndex>4</SubIndex><BitLen>1</BitLen><Name>DI emergency stop OK</Name><DataType>BOOL</DataType></Entry>
+          <Entry><Index>#x2000</Index><SubIndex>5</SubIndex><BitLen>1</BitLen><Name>DI machine OK</Name><DataType>BOOL</DataType></Entry>
+          <Entry><Index>#x0</Index><BitLen>3</BitLen></Entry>
+          <Entry><Index>#x0</Index><BitLen>8</BitLen></Entry>
+          <Entry><Index>#x2001</Index><SubIndex>1</SubIndex><BitLen>32</BitLen><Name>Recipe fill volume (ml)</Name><DataType>REAL</DataType></Entry>
+          <Entry><Index>#x2001</Index><SubIndex>2</SubIndex><BitLen>32</BitLen><Name>Recipe bottle height (mm)</Name><DataType>REAL</DataType></Entry>
+          <Entry><Index>#x2001</Index><SubIndex>3</SubIndex><BitLen>32</BitLen><Name>Recipe pump trim (%)</Name><DataType>REAL</DataType></Entry>
+          <Entry><Index>#x2001</Index><SubIndex>4</SubIndex><BitLen>32</BitLen><Name>Recipe nozzle gap (mm)</Name><DataType>REAL</DataType></Entry>
+          <Entry><Index>#x2001</Index><SubIndex>5</SubIndex><BitLen>32</BitLen><Name>Recipe fill flow (ml/s)</Name><DataType>REAL</DataType></Entry>
+          <Entry><Index>#x2001</Index><SubIndex>6</SubIndex><BitLen>32</BitLen><Name>Recipe suction flow (ml/s)</Name><DataType>REAL</DataType></Entry>
+          <Entry><Index>#x2001</Index><SubIndex>7</SubIndex><BitLen>32</BitLen><Name>Recipe pump acceleration (mm/s2)</Name><DataType>REAL</DataType></Entry>
+          <Entry><Index>#x2001</Index><SubIndex>8</SubIndex><BitLen>32</BitLen><Name>Recipe nozzle velocity (mm/s)</Name><DataType>REAL</DataType></Entry>
+          <Entry><Index>#x2001</Index><SubIndex>9</SubIndex><BitLen>32</BitLen><Name>Recipe nozzle acceleration (mm/s2)</Name><DataType>REAL</DataType></Entry>
+          <Entry><Index>#x2001</Index><SubIndex>10</SubIndex><BitLen>32</BitLen><Name>Recipe head velocity (mm/s)</Name><DataType>REAL</DataType></Entry>
+          <Entry><Index>#x2001</Index><SubIndex>11</SubIndex><BitLen>32</BitLen><Name>Recipe head acceleration (mm/s2)</Name><DataType>REAL</DataType></Entry>
+          <Entry><Index>#x2001</Index><SubIndex>12</SubIndex><BitLen>32</BitLen><Name>Recipe filling belt velocity (mm/s)</Name><DataType>REAL</DataType></Entry>
+          <Entry><Index>#x2001</Index><SubIndex>13</SubIndex><BitLen>32</BitLen><Name>Recipe capping belt velocity (mm/s)</Name><DataType>REAL</DataType></Entry>
+        </TxPdo>
+        <Mailbox DataLinkLayer="1">
+          <CoE SdoInfo="0" PdoAssign="0" PdoConfig="1" CompleteAccess="0"/>
+        </Mailbox>
+        <Dc>
+          <OpMode>
+            <Name>FreeRun</Name>
+            <Desc>Free run (recommended)</Desc>
+            <AssignActivate>#x0000</AssignActivate>
+          </OpMode>
+          <OpMode>
+            <Name>DcSync</Name>
+            <Desc>DC synchronous</Desc>
+            <AssignActivate>#x0300</AssignActivate>
+            <CycleTimeSync0 Factor="1">0</CycleTimeSync0>
+            <ShiftTimeSync0>0</ShiftTimeSync0>
+          </OpMode>
+        </Dc>
+        <Eeprom>
+          <ByteSize>2048</ByteSize>
+          <ConfigData>050C000000000000</ConfigData>
+        </Eeprom>
+      </Device>
+      <Device Physics="YY">
+        <Type ProductCode="#x0004020B" RevisionNo="#x00010000">AXISSIM-SAW</Type>
+        <Name LcId="1033">AxisSim flying saw operator panel</Name>
+        <Info>
+          <StateMachine>
+            <Timeout>
+              <PreopTimeout>5000</PreopTimeout>
+              <SafeopOpTimeout>10000</SafeopOpTimeout>
+              <BackToInitTimeout>5000</BackToInitTimeout>
+              <BackToSafeopTimeout>1000</BackToSafeopTimeout>
+            </Timeout>
+          </StateMachine>
+          <Mailbox>
+            <Timeout>
+              <RequestTimeout>500</RequestTimeout>
+              <ResponseTimeout>5000</ResponseTimeout>
+            </Timeout>
+          </Mailbox>
+        </Info>
+        <GroupType>SimDrives</GroupType>
+        <Fmmu>Outputs</Fmmu>
+        <Fmmu>Inputs</Fmmu>
+        <Fmmu>MBoxState</Fmmu>
+        <Sm MinSize="128" MaxSize="128" DefaultSize="128" StartAddress="#x1000" ControlByte="#x26" Enable="1">MBoxOut</Sm>
+        <Sm MinSize="128" MaxSize="128" DefaultSize="128" StartAddress="#x1080" ControlByte="#x22" Enable="1">MBoxIn</Sm>
+        <Sm DefaultSize="26" StartAddress="#x1100" ControlByte="#x64" Enable="1">Outputs</Sm>
+        <Sm DefaultSize="46" StartAddress="#x1400" ControlByte="#x20" Enable="1">Inputs</Sm>
+        <RxPdo Fixed="0" Mandatory="1" Sm="2">
+          <Index>#x1600</Index>
+          <Name>Machine outputs</Name>
+          <Entry><Index>#x2010</Index><SubIndex>31</SubIndex><BitLen>1</BitLen><Name>DO lamp green</Name><DataType>BOOL</DataType></Entry>
+          <Entry><Index>#x2010</Index><SubIndex>32</SubIndex><BitLen>1</BitLen><Name>DO lamp red</Name><DataType>BOOL</DataType></Entry>
+          <Entry><Index>#x0</Index><BitLen>6</BitLen></Entry>
+          <Entry><Index>#x0</Index><BitLen>8</BitLen></Entry>
+          <Entry><Index>#x2011</Index><SubIndex>1</SubIndex><BitLen>16</BitLen><Name>PLC running</Name><DataType>UINT</DataType></Entry>
+          <Entry><Index>#x2011</Index><SubIndex>2</SubIndex><BitLen>16</BitLen><Name>PLC error ID</Name><DataType>UINT</DataType></Entry>
+          <Entry><Index>#x2011</Index><SubIndex>3</SubIndex><BitLen>16</BitLen><Name>PLC step saw</Name><DataType>UINT</DataType></Entry>
+          <Entry><Index>#x2011</Index><SubIndex>4</SubIndex><BitLen>16</BitLen><Name>PLC step length eye</Name><DataType>UINT</DataType></Entry>
+          <Entry><Index>#x2011</Index><SubIndex>5</SubIndex><BitLen>16</BitLen><Name>PLC step outfeed</Name><DataType>UINT</DataType></Entry>
+          <Entry><Index>#x2011</Index><SubIndex>6</SubIndex><BitLen>16</BitLen><Name>PLC step bundle</Name><DataType>UINT</DataType></Entry>
+          <Entry><Index>#x2011</Index><SubIndex>7</SubIndex><BitLen>16</BitLen><Name>PLC good pieces</Name><DataType>UINT</DataType></Entry>
+          <Entry><Index>#x2011</Index><SubIndex>8</SubIndex><BitLen>16</BitLen><Name>PLC scrap pieces</Name><DataType>UINT</DataType></Entry>
+          <Entry><Index>#x2011</Index><SubIndex>9</SubIndex><BitLen>16</BitLen><Name>PLC pieces in bundle</Name><DataType>UINT</DataType></Entry>
+          <Entry><Index>#x2011</Index><SubIndex>10</SubIndex><BitLen>16</BitLen><Name>PLC bundles</Name><DataType>UINT</DataType></Entry>
+          <Entry><Index>#x2011</Index><SubIndex>11</SubIndex><BitLen>16</BitLen><Name>PLC last length (0.1 mm)</Name><DataType>UINT</DataType></Entry>
+          <Entry><Index>#x2011</Index><SubIndex>12</SubIndex><BitLen>16</BitLen><Name>PLC command delay (ms)</Name><DataType>UINT</DataType></Entry>
+        </RxPdo>
+        <TxPdo Fixed="0" Mandatory="1" Sm="3">
+          <Index>#x1A00</Index>
+          <Name>Machine inputs</Name>
+          <Entry><Index>#x2000</Index><SubIndex>1</SubIndex><BitLen>1</BitLen><Name>DI button start</Name><DataType>BOOL</DataType></Entry>
+          <Entry><Index>#x2000</Index><SubIndex>2</SubIndex><BitLen>1</BitLen><Name>DI button stop</Name><DataType>BOOL</DataType></Entry>
+          <Entry><Index>#x2000</Index><SubIndex>3</SubIndex><BitLen>1</BitLen><Name>DI button reset</Name><DataType>BOOL</DataType></Entry>
+          <Entry><Index>#x2000</Index><SubIndex>4</SubIndex><BitLen>1</BitLen><Name>DI emergency stop OK</Name><DataType>BOOL</DataType></Entry>
+          <Entry><Index>#x2000</Index><SubIndex>5</SubIndex><BitLen>1</BitLen><Name>DI machine OK</Name><DataType>BOOL</DataType></Entry>
+          <Entry><Index>#x0</Index><BitLen>3</BitLen></Entry>
+          <Entry><Index>#x0</Index><BitLen>8</BitLen></Entry>
+          <Entry><Index>#x2001</Index><SubIndex>1</SubIndex><BitLen>32</BitLen><Name>Recipe line velocity (mm/s)</Name><DataType>REAL</DataType></Entry>
+          <Entry><Index>#x2001</Index><SubIndex>2</SubIndex><BitLen>32</BitLen><Name>Recipe cut length (mm)</Name><DataType>REAL</DataType></Entry>
+          <Entry><Index>#x2001</Index><SubIndex>3</SubIndex><BitLen>32</BitLen><Name>Recipe pipe diameter (mm)</Name><DataType>REAL</DataType></Entry>
+          <Entry><Index>#x2001</Index><SubIndex>4</SubIndex><BitLen>32</BitLen><Name>Recipe bundle size</Name><DataType>REAL</DataType></Entry>
+          <Entry><Index>#x2001</Index><SubIndex>5</SubIndex><BitLen>32</BitLen><Name>Recipe cutting feed (mm/s)</Name><DataType>REAL</DataType></Entry>
+          <Entry><Index>#x2001</Index><SubIndex>6</SubIndex><BitLen>32</BitLen><Name>Recipe synchronous acceleration (mm/s2)</Name><DataType>REAL</DataType></Entry>
+          <Entry><Index>#x2001</Index><SubIndex>7</SubIndex><BitLen>32</BitLen><Name>Recipe return velocity (mm/s)</Name><DataType>REAL</DataType></Entry>
+          <Entry><Index>#x2001</Index><SubIndex>8</SubIndex><BitLen>32</BitLen><Name>Recipe return acceleration (mm/s2)</Name><DataType>REAL</DataType></Entry>
+          <Entry><Index>#x2001</Index><SubIndex>9</SubIndex><BitLen>32</BitLen><Name>Recipe length trim (mm)</Name><DataType>REAL</DataType></Entry>
+          <Entry><Index>#x2001</Index><SubIndex>10</SubIndex><BitLen>32</BitLen><Name>Recipe delay compensation (0 or 1)</Name><DataType>REAL</DataType></Entry>
+          <Entry><Index>#x2001</Index><SubIndex>11</SubIndex><BitLen>32</BitLen><Name>Recipe outfeed table velocity (mm/s)</Name><DataType>REAL</DataType></Entry>
+        </TxPdo>
+        <Mailbox DataLinkLayer="1">
+          <CoE SdoInfo="0" PdoAssign="0" PdoConfig="1" CompleteAccess="0"/>
+        </Mailbox>
+        <Dc>
+          <OpMode>
+            <Name>FreeRun</Name>
+            <Desc>Free run (recommended)</Desc>
+            <AssignActivate>#x0000</AssignActivate>
+          </OpMode>
+          <OpMode>
+            <Name>DcSync</Name>
+            <Desc>DC synchronous</Desc>
+            <AssignActivate>#x0300</AssignActivate>
+            <CycleTimeSync0 Factor="1">0</CycleTimeSync0>
+            <ShiftTimeSync0>0</ShiftTimeSync0>
+          </OpMode>
+        </Dc>
+        <Eeprom>
+          <ByteSize>2048</ByteSize>
+          <ConfigData>050C000000000000</ConfigData>
+        </Eeprom>
+      </Device>
+      <Device Physics="YY">
+        <Type ProductCode="#x0004020C" RevisionNo="#x00010000">AXISSIM-WRP</Type>
+        <Name LcId="1033">AxisSim pallet stretch wrapper operator panel</Name>
+        <Info>
+          <StateMachine>
+            <Timeout>
+              <PreopTimeout>5000</PreopTimeout>
+              <SafeopOpTimeout>10000</SafeopOpTimeout>
+              <BackToInitTimeout>5000</BackToInitTimeout>
+              <BackToSafeopTimeout>1000</BackToSafeopTimeout>
+            </Timeout>
+          </StateMachine>
+          <Mailbox>
+            <Timeout>
+              <RequestTimeout>500</RequestTimeout>
+              <ResponseTimeout>5000</ResponseTimeout>
+            </Timeout>
+          </Mailbox>
+        </Info>
+        <GroupType>SimDrives</GroupType>
+        <Fmmu>Outputs</Fmmu>
+        <Fmmu>Inputs</Fmmu>
+        <Fmmu>MBoxState</Fmmu>
+        <Sm MinSize="128" MaxSize="128" DefaultSize="128" StartAddress="#x1000" ControlByte="#x26" Enable="1">MBoxOut</Sm>
+        <Sm MinSize="128" MaxSize="128" DefaultSize="128" StartAddress="#x1080" ControlByte="#x22" Enable="1">MBoxIn</Sm>
+        <Sm DefaultSize="22" StartAddress="#x1100" ControlByte="#x64" Enable="1">Outputs</Sm>
+        <Sm DefaultSize="46" StartAddress="#x1400" ControlByte="#x20" Enable="1">Inputs</Sm>
+        <RxPdo Fixed="0" Mandatory="1" Sm="2">
+          <Index>#x1600</Index>
+          <Name>Machine outputs</Name>
+          <Entry><Index>#x2010</Index><SubIndex>31</SubIndex><BitLen>1</BitLen><Name>DO lamp green</Name><DataType>BOOL</DataType></Entry>
+          <Entry><Index>#x2010</Index><SubIndex>32</SubIndex><BitLen>1</BitLen><Name>DO lamp red</Name><DataType>BOOL</DataType></Entry>
+          <Entry><Index>#x0</Index><BitLen>6</BitLen></Entry>
+          <Entry><Index>#x0</Index><BitLen>8</BitLen></Entry>
+          <Entry><Index>#x2011</Index><SubIndex>1</SubIndex><BitLen>16</BitLen><Name>PLC running</Name><DataType>UINT</DataType></Entry>
+          <Entry><Index>#x2011</Index><SubIndex>2</SubIndex><BitLen>16</BitLen><Name>PLC error ID</Name><DataType>UINT</DataType></Entry>
+          <Entry><Index>#x2011</Index><SubIndex>3</SubIndex><BitLen>16</BitLen><Name>PLC step infeed</Name><DataType>UINT</DataType></Entry>
+          <Entry><Index>#x2011</Index><SubIndex>4</SubIndex><BitLen>16</BitLen><Name>PLC step wrapping</Name><DataType>UINT</DataType></Entry>
+          <Entry><Index>#x2011</Index><SubIndex>5</SubIndex><BitLen>16</BitLen><Name>PLC step outfeed</Name><DataType>UINT</DataType></Entry>
+          <Entry><Index>#x2011</Index><SubIndex>6</SubIndex><BitLen>16</BitLen><Name>PLC good pallets</Name><DataType>UINT</DataType></Entry>
+          <Entry><Index>#x2011</Index><SubIndex>7</SubIndex><BitLen>16</BitLen><Name>PLC bad pallets</Name><DataType>UINT</DataType></Entry>
+          <Entry><Index>#x2011</Index><SubIndex>8</SubIndex><BitLen>16</BitLen><Name>PLC film breaks</Name><DataType>UINT</DataType></Entry>
+          <Entry><Index>#x2011</Index><SubIndex>9</SubIndex><BitLen>16</BitLen><Name>PLC turns of this pallet</Name><DataType>UINT</DataType></Entry>
+          <Entry><Index>#x2011</Index><SubIndex>10</SubIndex><BitLen>16</BitLen><Name>PLC load height (mm)</Name><DataType>UINT</DataType></Entry>
+        </RxPdo>
+        <TxPdo Fixed="0" Mandatory="1" Sm="3">
+          <Index>#x1A00</Index>
+          <Name>Machine inputs</Name>
+          <Entry><Index>#x2000</Index><SubIndex>1</SubIndex><BitLen>1</BitLen><Name>DI button start</Name><DataType>BOOL</DataType></Entry>
+          <Entry><Index>#x2000</Index><SubIndex>2</SubIndex><BitLen>1</BitLen><Name>DI button stop</Name><DataType>BOOL</DataType></Entry>
+          <Entry><Index>#x2000</Index><SubIndex>3</SubIndex><BitLen>1</BitLen><Name>DI button reset</Name><DataType>BOOL</DataType></Entry>
+          <Entry><Index>#x2000</Index><SubIndex>4</SubIndex><BitLen>1</BitLen><Name>DI emergency stop OK</Name><DataType>BOOL</DataType></Entry>
+          <Entry><Index>#x2000</Index><SubIndex>5</SubIndex><BitLen>1</BitLen><Name>DI machine OK</Name><DataType>BOOL</DataType></Entry>
+          <Entry><Index>#x0</Index><BitLen>3</BitLen></Entry>
+          <Entry><Index>#x0</Index><BitLen>8</BitLen></Entry>
+          <Entry><Index>#x2001</Index><SubIndex>1</SubIndex><BitLen>32</BitLen><Name>Recipe foot wraps</Name><DataType>REAL</DataType></Entry>
+          <Entry><Index>#x2001</Index><SubIndex>2</SubIndex><BitLen>32</BitLen><Name>Recipe top wraps</Name><DataType>REAL</DataType></Entry>
+          <Entry><Index>#x2001</Index><SubIndex>3</SubIndex><BitLen>32</BitLen><Name>Recipe overlap (percent)</Name><DataType>REAL</DataType></Entry>
+          <Entry><Index>#x2001</Index><SubIndex>4</SubIndex><BitLen>32</BitLen><Name>Recipe film above the top (mm)</Name><DataType>REAL</DataType></Entry>
+          <Entry><Index>#x2001</Index><SubIndex>5</SubIndex><BitLen>32</BitLen><Name>Recipe foot position (mm)</Name><DataType>REAL</DataType></Entry>
+          <Entry><Index>#x2001</Index><SubIndex>6</SubIndex><BitLen>32</BitLen><Name>Recipe table speed (rpm)</Name><DataType>REAL</DataType></Entry>
+          <Entry><Index>#x2001</Index><SubIndex>7</SubIndex><BitLen>32</BitLen><Name>Recipe table acceleration (deg/s2)</Name><DataType>REAL</DataType></Entry>
+          <Entry><Index>#x2001</Index><SubIndex>8</SubIndex><BitLen>32</BitLen><Name>Recipe carriage velocity (mm/s)</Name><DataType>REAL</DataType></Entry>
+          <Entry><Index>#x2001</Index><SubIndex>9</SubIndex><BitLen>32</BitLen><Name>Recipe press velocity (mm/s)</Name><DataType>REAL</DataType></Entry>
+          <Entry><Index>#x2001</Index><SubIndex>10</SubIndex><BitLen>32</BitLen><Name>Recipe press touch velocity (mm/s)</Name><DataType>REAL</DataType></Entry>
+          <Entry><Index>#x2001</Index><SubIndex>11</SubIndex><BitLen>32</BitLen><Name>Recipe press acceleration (mm/s2)</Name><DataType>REAL</DataType></Entry>
+        </TxPdo>
+        <Mailbox DataLinkLayer="1">
+          <CoE SdoInfo="0" PdoAssign="0" PdoConfig="1" CompleteAccess="0"/>
+        </Mailbox>
+        <Dc>
+          <OpMode>
+            <Name>FreeRun</Name>
+            <Desc>Free run (recommended)</Desc>
+            <AssignActivate>#x0000</AssignActivate>
+          </OpMode>
+          <OpMode>
+            <Name>DcSync</Name>
+            <Desc>DC synchronous</Desc>
+            <AssignActivate>#x0300</AssignActivate>
+            <CycleTimeSync0 Factor="1">0</CycleTimeSync0>
+            <ShiftTimeSync0>0</ShiftTimeSync0>
+          </OpMode>
+        </Dc>
+        <Eeprom>
+          <ByteSize>2048</ByteSize>
+          <ConfigData>050C000000000000</ConfigData>
+        </Eeprom>
+      </Device>
     </Devices>
   </Descriptions>
 </EtherCATInfo>

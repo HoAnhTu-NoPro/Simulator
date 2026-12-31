@@ -13,8 +13,8 @@ const DELAY: usize = 5;
 const QUICK: &[(&str, f64)] = &[("fLength", 900.0), ("fBundleSize", 2.0), ("fCutFeed", 180.0), ("fTableVel", 1200.0)];
 
 fn saw(g: &Rig) -> Saw {
-    // SAFETY: `SPEC.machine` makes nothing but a `Saw`.
-    unsafe { (*(&raw const *g.s.machine.machine).cast::<Saw>()).clone() }
+    let m: &dyn std::any::Any = &*g.s.machine.machine;
+    m.downcast_ref::<Saw>().unwrap().clone()
 }
 
 fn count(g: &Rig, k: usize) -> u16 {

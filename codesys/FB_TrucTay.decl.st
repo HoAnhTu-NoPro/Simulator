@@ -11,7 +11,7 @@ VAR_OUTPUT
     stTrangThai : ST_TrangThaiTay;
 END_VAR
 VAR
-    nBuoc      : INT;           (* 0 chờ, 9-10 chạy tới, 19-50 chạy lặp, 60 về home *)
+    nBuoc      : INT;           (* 0 chờ, 8-10 chạy tới, 18-50 chạy lặp, 60 về home *)
     fDich      : LREAL;
     fTocDo     : LREAL;
     fGiaToc    : LREAL;

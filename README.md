@@ -13,7 +13,7 @@ Khi PLC đưa drive lên OP, trục tự chuyển về điều khiển bởi PLC
 
 ## Cài đặt
 
-1. Tải [`AxisSim-Setup-0.10.0.exe`](https://github.com/HoAnhTu-NoPro/Simulator/raw/main/bo-cai/AxisSim-Setup-0.10.0.exe) (thư mục `bo-cai` của kho này) rồi mở lên. Bộ cài không cần quyền admin, chép vào `%LOCALAPPDATA%\Programs\AxisSim`.
+1. Tải [`AxisSim-Setup-0.11.0.exe`](https://github.com/HoAnhTu-NoPro/Simulator/raw/main/bo-cai/AxisSim-Setup-0.11.0.exe) (thư mục `bo-cai` của kho này) rồi mở lên. Bộ cài không cần quyền admin, chép vào `%LOCALAPPDATA%\Programs\AxisSim`.
 2. Cập nhật: đóng AxisSim rồi chạy bộ cài bản mới. File cài đặt `axissim.json` được giữ nguyên.
 3. Muốn nối với CODESYS thì cần thêm [Npcap](https://npcap.com). Bộ cài sẽ nhắc nếu máy chưa có.
 
@@ -41,12 +41,12 @@ Project cũ dùng ESI revision 1 vẫn chạy được, nhưng các nút sẽ b�
 
 ## Chọn chức năng và lưu cấu hình
 
-Khi mở, AxisSim hỏi chạy chức năng nào: **Trục riêng lẻ**, **Nội suy 2 trục**, **Robot 3 trục X-Y-Z**, **Tay máy 6 trục**, **Palletizer xếp bao** hoặc **Pick and place xếp khay**. Mỗi lần chỉ một chức năng chạy và chỉ các slave của nó trả lời PLC. Bấm **Đổi chức năng** để quay lại (cần dừng PLC trước).
+Khi mở, AxisSim hỏi chạy chức năng nào: **Trục riêng lẻ**, **Nội suy 2 trục**, **Robot 3 trục X-Y-Z**, **Tay máy 6 trục**, **Palletizer xếp bao**, **Pick and place xếp khay**, **Wheel sorter phân loại kiện**, **Kho tự động AS/RS**, **Chiết rót đóng nắp**, **Cưa bay cắt ống** hoặc **Quấn màng pallet**. Mỗi lần chỉ một chức năng chạy và chỉ các slave của nó trả lời PLC. Bấm **Đổi chức năng** để quay lại (cần dừng PLC trước).
 
 - Mỗi chức năng giữ riêng danh sách trục và các ô nhập. Card mạng, nền sáng/tối và cỡ cửa sổ dùng chung.
 - Mọi thay đổi được tự lưu sau khoảng 1 giây vào `axissim.json` cạnh file exe. Vị trí trục, trạng thái nguồn và chế độ chạy tay không được lưu.
 - `axissim.json` của bản cũ được chuyển sang tự động. File hỏng được giữ lại ở `axissim.json.bak`.
-- Muốn mở thẳng một chức năng, tạo shortcut với `axissim.exe --function single`, `--function pair`, `--function robot`, `--function arm`, `--function pallet` hoặc `--function pick`.
+- Muốn mở thẳng một chức năng, tạo shortcut với `axissim.exe --function single`, `--function pair`, `--function robot`, `--function arm`, `--function pallet`, `--function pick`, `--function sorter`, `--function storage`, `--function filler`, `--function saw` hoặc `--function wrapper`.
 - Không mở được hai cửa sổ cùng lúc từ một thư mục, vì cả hai sẽ cùng trả lời một PLC.
 
 ## Nội suy 2 trục
@@ -154,6 +154,24 @@ Cả ba trục dùng 10000 xung cho 1 mm, encoder tuyệt đối nên không c�
 
 `FB_PickPlace` đã được so từng chu kỳ với chu trình trong AxisSim bằng một bộ dịch ST riêng (khoảng 550.000 chu kỳ, đủ mọi bước, có dừng giữa chừng và sự cố). Chương trình này và script tạo project **chưa chạy trên CODESYS thật**.
 
+## Năm máy tự động khác
+
+Năm máy này có cùng cách dùng với palletizer và pick and place: bấm **Chạy** là máy tự chạy không cần PLC, chọn **Tay** để thử từng tín hiệu và từng trục, có giả lập sự cố và có chương trình CODESYS mẫu. Mỗi máy có ba trục servo, một tủ điều khiển và từ ba đến bốn module I/O. Trang riêng của từng máy ghi hành trình trục, tín hiệu, công thức, sự cố và mã lỗi.
+
+| Máy | Việc | Năng suất mặc định | Script tạo project |
+|---|---|---|---|
+| [Wheel sorter](docs/sorter.md) | Phân loại kiện theo mã vạch vào sáu máng bằng ba bàn bánh xe xoay | Khoảng 3000 kiện mỗi giờ | `04_tao_sorter.py` |
+| [Kho tự động AS/RS](docs/storage.md) | Cẩu cất và lấy thùng ở 76 ô kệ, nhập trước xuất trước | Khoảng 14 giây một thùng vào và một thùng ra | `05_tao_storage.py` |
+| [Chiết rót đóng nắp](docs/filler.md) | Rót bốn chai một lần, đóng nắp, cân và loại chai lỗi | Khoảng 31 chai mỗi phút | `06_tao_filler.py` |
+| [Cưa bay cắt ống](docs/saw.md) | Bàn cưa chạy theo ống và cắt khi ống không dừng | 15 ống mỗi phút, dài 1000 mm | `07_tao_saw.py` |
+| [Quấn màng pallet](docs/wrapper.md) | Bàn xoay quấn màng theo chiều cao tải, cắt màng, kiểm tra lớp màng | Khoảng 92 giây mỗi pallet | `08_tao_wrapper.py` |
+
+![Wheel sorter đang phân loại kiện](docs/sorter.png)
+
+Muốn chạy với CODESYS thì cài lại `AxisSim.xml` bằng `01_cai_esi.py`, sau đó chạy script của máy cần dùng. Các khối `FB_...` của năm máy đã được so từng chu kỳ với chương trình trong AxisSim bằng một bộ dịch ST riêng, kể cả khi lệnh tới trễ 24 ms như PLC thật. Năm chương trình này và script của chúng **chưa chạy trên CODESYS thật**.
+
+`FB_TrucTay` của bản 0.11.0 sửa một lỗi: khi trục đang chạy mà nhận đích mới, khối cũ bỏ qua đích đó. Project đã tạo từ bản cũ vẫn dùng khối cũ cho tới khi bạn thay khối này. Bản sửa cũng chưa chạy trên CODESYS thật.
+
 ## Nối với CODESYS
 
 1. Bấm **Kết nối**, chọn **Microsoft KM-TEST Loopback Adapter** (cùng một máy) hoặc card nối cáp sang máy chạy PLC. Cần có Npcap.
@@ -179,6 +197,6 @@ cargo build --release
 
 Tạo bộ cài Windows trên Linux (cần `mingw-w64`, `nsis` và target `x86_64-pc-windows-gnu` của Rust): `installer/build.sh`. File ra ở `dist/`.
 
-Dòng lệnh: `--list` liệt kê card mạng, `--adapter ID --test N` thử liên kết, `--headless` chạy không cửa sổ, `--esi FILE` ghi file ESI, `--config FILE` chọn file cài đặt.
+Dòng lệnh: `--list` liệt kê card mạng, `--adapter ID --test N` thử liên kết, `--headless` chạy không cửa sổ, `--esi FILE` ghi file ESI, `--config FILE` chọn file cài đặt, `--codesys FOLDER` ghi lại các file CODESYS của năm máy ở mục trên theo bảng khai báo trong `src/cell`.
 
 Chữ trong giao diện dùng phông Noto Sans (giấy phép SIL OFL, xem `assets/OFL.txt`).

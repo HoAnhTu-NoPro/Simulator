@@ -11,9 +11,8 @@ const LOST: usize = 4;
 const UNKNOWN: usize = 5;
 
 fn line(g: &Rig) -> &Line {
-    let m: &dyn Machine = &*g.s.machine.machine;
-    // SAFETY: the table makes no other machine than a `Line`.
-    unsafe { &*(m as *const dyn Machine as *const Line) }
+    let m: &dyn std::any::Any = &*g.s.machine.machine;
+    m.downcast_ref().unwrap()
 }
 
 fn count(g: &Rig, k: usize) -> u32 {

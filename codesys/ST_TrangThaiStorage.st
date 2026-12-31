@@ -11,7 +11,7 @@ STRUCT
     nRetrieved   : UINT;  (* đã xuất *)
     nStock       : UINT;  (* đang tồn *)
     nDoubles     : UINT;  (* chuyến kép *)
-    nReturned    : UINT;  (* thùng lạ đã đưa ra *)
+    nReturned    : UINT;  (* thùng lạ ra *)
     nMismatches  : UINT;  (* sai lệch *)
 END_STRUCT
 END_TYPE

@@ -1,4 +1,6 @@
-## Chiết rót đóng nắp
+# Chiết rót đóng nắp
+
+![Máy chiết rót đóng nắp đang chạy](filler.png)
 
 Dây chuyền rót nước vào chai và đóng nắp. Chai rỗng tới trên băng rót và dừng ở chặn ra, bốn chai đứng sát nhau dưới bốn vòi. Vòi hạ xuống sát đáy chai rồi dâng lên cùng mức nước trong lúc bơm đẩy, nên nước không tạo bọt. Sau đó bốn chai sang băng đóng nắp: mỗi chai tự lấy một nắp khi đi qua miệng máng, được kẹp lại, rồi đầu siết vặn nắp tới khi đủ lực. Ở trạm cuối, chai đứng trên cân. Chai đủ nước và có nắp chặt thì đi ra, chai lỗi bị tay gạt đẩy vào thùng đỏ.
 
@@ -8,7 +10,7 @@ Dây chuyền rót nước vào chai và đóng nắp. Chai rỗng tới trên b
 - **Không có chai thì không rót:** vòi chỉ hạ khi bốn mắt thần đều thấy cổ chai. Nếu mất một chai khi vòi đang hạ, máy dừng ngay, trả nước còn trong bơm về thùng, và các chai rót dở của mẻ đó bị loại ở cân.
 - **Va chạm:** nếu chương trình ra lệnh sai (chạy băng khi vòi còn trong cổ chai, đẩy bơm khi các van đều đóng, rót khi không có chai, rót tràn, hạ đầu siết quá sâu, kẹp khi chai chưa tới, rút tay gạt quá sớm...) máy dừng và báo lý do. Bấm **Dọn máy**, **Xóa lỗi** rồi **Chạy** lại.
 
-### Ba trục servo
+## Ba trục servo
 
 | Trục | Việc | Hành trình | Vị trí 0 | Tốc độ lớn nhất |
 |---|---|---|---|---|
@@ -18,7 +20,7 @@ Dây chuyền rót nước vào chai và đóng nắp. Chai rỗng tới trên b
 
 Cả ba trục dùng 10000 xung cho 1 mm, encoder tuyệt đối nên không cần về home.
 
-### Mạng EtherCAT
+## Mạng EtherCAT
 
 | Slave | Thiết bị | Việc |
 |---|---|---|
@@ -38,7 +40,7 @@ Cả ba trục dùng 10000 xung cho 1 mm, encoder tuyệt đối nên không c�
 
 Các chặn đóng khi không có tín hiệu ra. Vòi 1 là vòi gần cửa ra nhất.
 
-### Công thức
+## Công thức
 
 - **Sản phẩm:** thể tích rót (50 đến 800 ml), chiều cao chai (150 đến 250 mm), hiệu chỉnh bơm (95 đến 105 %), khe vòi với đáy chai (5 đến 60 mm). Khe quá lớn thì nước rơi tạo bọt, bọt có thể trào khỏi miệng chai.
 - **Tốc độ:** lưu lượng rót và hút, gia tốc bơm, tốc độ và gia tốc của vòi rót và đầu siết, tốc độ hai băng. Tốc độ dâng vòi khi rót không phải đặt, chương trình tính từ lưu lượng.
@@ -46,7 +48,7 @@ Các chặn đóng khi không có tín hiệu ra. Vòi 1 là vòi gần cửa ra
 - Đổi **thể tích** khi máy đang chạy thì có tác dụng từ mẻ hút kế tiếp. Các chai rót theo số cũ còn trên băng sẽ bị cân loại, và máy có thể dừng với lỗi 32.
 - Đổi **chiều cao chai** thì phải dọn máy trước, vì mọi độ cao của vòi và đầu siết được tính theo nó. Nếu trong máy còn chai cũ, máy dừng với lỗi 18.
 
-### Giả lập sự cố
+## Giả lập sự cố
 
 - **Hết chai:** máy đứng chờ, không báo lỗi, và chạy tiếp khi có chai.
 - **Tắc vòi 3:** áp suất tăng, máy rót xong mẻ rồi dừng với lỗi 14. Chai thiếu nước bị cân loại.
@@ -59,7 +61,7 @@ Các chặn đóng khi không có tín hiệu ra. Vòi 1 là vòi gần cửa ra
 - Nút **Chai kế tiếp bị đổ** cho một chai nằm ngang đi vào. Máy dừng với lỗi 11, bấm **Nhặt chai đổ** rồi chạy lại. Nút **Lấy mất chai dưới vòi 2** rút một chai ra bất cứ lúc nào.
 - Lỗi drive và đứt cáp trước từng trục hoặc từng module I/O, như các máy khác.
 
-### Mã lỗi
+## Mã lỗi
 
 | Mã | Ý nghĩa |
 |---|---|
@@ -79,7 +81,7 @@ Các chặn đóng khi không có tín hiệu ra. Vòi 1 là vòi gần cửa ra
 | 31 | Quá thời gian ở trạm kiểm tra |
 | 32 | Năm chai liên tiếp bị loại do cân |
 
-### Chương trình CODESYS của máy chiết rót
+## Chương trình CODESYS của máy chiết rót
 
 - `ST_VaoFiller`, `ST_RaFiller`, `ST_CongThucFiller`, `ST_TrangThaiFiller`, `GVL_Filler`, `FB_Filler` (chu trình), `PLC_FILLER` (chạy ba trục), cùng `FB_TrucTay`, `ST_LenhTay`, `ST_TrangThaiTay`. Gọi `PLC_FILLER` trong EtherCAT_Task. Tên ba trục SoftMotion: `Truc_Bom`, `Truc_VoiRot`, `Truc_DauSiet`.
 - Script tạo sẵn project: chạy `01_cai_esi.py` rồi `06_tao_filler.py` trong `codesys/tao-project/`. Cài lại `AxisSim.xml` để CODESYS có slave `AXISSIM-FIL`.

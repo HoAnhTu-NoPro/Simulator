@@ -1,4 +1,6 @@
-## Quấn màng pallet
+# Quấn màng pallet
+
+![Máy quấn màng đang quấn pallet](wrapper.png)
 
 Máy quấn màng co kiểu bàn xoay. Băng con lăn đưa pallet vào bàn xoay, tấm ép hạ xuống giữ tải, bàn xoay quay và kéo màng từ cụm màng chạy lên xuống trên cột. Pallet mặc định cao từ 1100 đến 1700 mm, mỗi pallet một chiều cao khác nhau, nên máy phải tự tìm đỉnh tải.
 
@@ -24,7 +26,7 @@ Màng được mô phỏng đúng theo chỗ nó dính. Mặt tải được chi
 
 Sau khi đứt màng, máy dừng với lỗi 40. Bấm **Xâu lại màng**, **Xóa lỗi** rồi **Chạy**. Cụm màng về lại trước chỗ đứt một bước màng, quấn một vòng ở đó rồi đi tiếp bước đang dở, nên pallet vẫn đủ lớp.
 
-### Ba trục servo
+## Ba trục servo
 
 | Trục | Hành trình | Điểm 0 | Tốc độ tối đa | Ghi chú |
 |---|---|---|---|---|
@@ -34,7 +36,7 @@ Sau khi đứt màng, máy dừng với lỗi 40. Bấm **Xâu lại màng**, **
 
 Cả ba trục dùng 10000 xung cho 1 mm hoặc 1 độ, encoder tuyệt đối nên không cần về home.
 
-### Mạng EtherCAT của máy quấn màng
+## Mạng EtherCAT của máy quấn màng
 
 | Slave | Thiết bị | Việc |
 |---|---|---|
@@ -81,7 +83,7 @@ Tín hiệu ra:
 | `IO_BanXoay` DO 5 | `bWiper` | Vươn tay gạt |
 | `IO_CotMang` DO 1 | `bFilmFeed` | Chạy bộ kéo giãn màng. Phải bật trong suốt thời gian bàn xoay quay, kể cả lúc đang hãm |
 
-### Công thức
+## Công thức
 
 - **Quấn màng:** số vòng chân (3), số vòng đỉnh (2), chồng mép (50 %), phủ qua đỉnh (50 mm), cao độ chân (0 mm). Cao độ chân có thể dạy bằng nút **Lấy Cao độ chân** khi chạy tay.
 - **Tốc độ:** tốc độ quấn (12 vòng/phút), gia tốc bàn xoay (60 độ/s²), tốc độ cụm màng, tốc độ nhanh, tốc độ chạm và gia tốc của tấm ép.
@@ -89,7 +91,7 @@ Tín hiệu ra:
 - **Pallet:** nhịp cấp, chiều cao tải thấp nhất và cao nhất, thời gian chờ xe nâng.
 - **Kiểm tra màng:** số lớp tối thiểu (2) và số lớp chân tối thiểu (3) mà camera đòi hỏi.
 
-### Sự cố nên thử
+## Sự cố nên thử
 
 - **Màng rách giữa chừng**, **Cuộn màng cạn**, **Hỏng báo sắp hết màng**, **Kẹp không giữ màng**. Khi cảm biến còn tốt, máy báo thay cuộn trước khi nhận pallet mới. Khi cảm biến hỏng, màng hết ngay trên pallet.
 - **Tải quá cao**, **Tải xếp lệch**: máy dừng khi pallet còn ở băng vào.
@@ -99,7 +101,7 @@ Tín hiệu ra:
 
 **Va chạm:** nếu chương trình ra lệnh sai, máy dừng và báo lý do. Các trường hợp là con lăn chạy khi bàn xoay lệch góc nhận hoặc khi tấm ép còn ép trên tải, bàn xoay quay khi pallet còn vắt ngang khe hoặc khi tay cắt, tay gạt còn vươn ra, tấm ép xuống quá sâu, bàn xoay quay nhanh khi chưa ép tải, tải quá cao đâm vào tấm ép, tải lệch quệt vào kẹp màng, hai pallet đâm vào nhau, pallet đi ra khi màng chưa cắt. Bấm **Dọn máy**, **Xóa lỗi** rồi **Chạy** lại.
 
-### Mã lỗi
+## Mã lỗi
 
 | Mã | Ý nghĩa |
 |---|---|
@@ -117,7 +119,7 @@ Tín hiệu ra:
 | 60 | Quá thời gian khi đưa pallet ra |
 | 61 | Ba pallet liên tiếp quấn không đạt |
 
-### Chương trình CODESYS của máy quấn màng
+## Chương trình CODESYS của máy quấn màng
 
 - `ST_VaoWrapper`, `ST_RaWrapper`, `ST_CongThucWrapper`, `ST_TrangThaiWrapper`, `GVL_Wrapper`, `FB_Wrapper` (chu trình), `PLC_WRAPPER` (chạy ba trục), cùng `FB_TrucTay`, `ST_LenhTay`, `ST_TrangThaiTay`. Gọi `PLC_WRAPPER` trong EtherCAT_Task.
 - Script tạo sẵn project: chạy `01_cai_esi.py` rồi `08_tao_wrapper.py` trong `codesys/tao-project/`. Cài lại `AxisSim.xml` để CODESYS có slave `AXISSIM-WRP`.

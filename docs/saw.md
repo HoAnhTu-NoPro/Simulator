@@ -1,4 +1,6 @@
-## Cưa bay cắt ống
+# Cưa bay cắt ống
+
+![Cưa bay đang cắt ống](saw.png)
 
 Máy cán đẩy ống ra liên tục và không bao giờ dừng, nên cưa phải chạy theo ống. Bàn cưa xuất phát trước nhát cắt, đạt đúng tốc độ của ống, kẹp ống lại, cắt trong khi cả hai cùng chạy, nhả kẹp rồi quay về chờ nhát kế tiếp. Đoạn vừa cắt lăn nhanh ra trước, được đo chiều dài ở cuối bàn rồi lật xuống máng. Ống đạt rơi vào máng bó, ống sai chiều dài rơi vào thùng loại. Đủ số ống thì xích đưa cả bó ra ngoài.
 
@@ -9,7 +11,7 @@ Máy cán đẩy ống ra liên tục và không bao giờ dừng, nên cưa ph�
 - **Dừng:** nếu đang cắt hoặc sắp cắt thì máy cắt xong rồi mới dừng, với cài đặt mặc định mất không quá 4 giây, để không bỏ phí ống. Bấm **Chạy** trong lúc đó thì máy chạy tiếp. Dừng khẩn cấp dừng ngay: tuyến và bàn cưa giảm tốc với cùng một gia tốc nên lưỡi cưa không gãy. Khi chạy lại, máy nhấc lưỡi, mở kẹp và về vị trí chờ trước, đoạn ống bị cắt dở sẽ thành ống loại.
 - **Va chạm:** kẹp đóng khi bàn cưa chưa cùng tốc độ với ống, bàn cưa lệch tốc độ hoặc hết hành trình khi còn kẹp, lưỡi chạm ống khi kẹp chưa giữ, lưỡi ăn quá nhanh, chưa quay đủ nhanh hoặc xuống quá sâu, bàn cưa đâm vào mắt đo, ống dồn vào cuối bàn ra, máng lật nâng trúng ống. Bấm **Dọn máy**, **Xóa lỗi** rồi **Chạy** lại.
 
-### Ba trục
+## Ba trục
 
 | Trục | Hành trình | Vị trí 0 | Tốc độ tối đa | Việc |
 |---|---|---|---|---|
@@ -19,7 +21,7 @@ Máy cán đẩy ống ra liên tục và không bao giờ dừng, nên cưa ph�
 
 Ba trục dùng 10000 xung cho 1 mm, encoder tuyệt đối nên không cần về home.
 
-### Mạng EtherCAT
+## Mạng EtherCAT
 
 | Slave | Thiết bị | Việc |
 |---|---|---|
@@ -51,7 +53,7 @@ Ba trục dùng 10000 xung cho 1 mm, encoder tuyệt đối nên không cần v�
 | | DO 2, DO 3 | `bTiltGood`, `bTiltScrap` | Lật vào máng bó, lật vào thùng loại |
 | | DO 4 | `bBundleOut` | Xích đưa bó ra |
 
-### Công thức
+## Công thức
 
 - **Ống:** tốc độ tuyến, chiều dài cắt, đường kính, số ống một bó và dung sai. Đường kính mới có hiệu lực từ lần Chạy kế tiếp. Khi đổi tốc độ lúc đang chạy, tuyến chỉ đổi 4 mm/s mỗi giây để nhát cắt đang làm không bị lệch.
 - **Cưa:** tốc độ ăn lưỡi, gia tốc đồng bộ, tốc độ và gia tốc chạy về, bù chiều dài, tự bù trễ. Tuyến và bàn cưa dùng chung gia tốc đồng bộ khi tăng tốc và khi dừng.
@@ -60,7 +62,7 @@ Ba trục dùng 10000 xung cho 1 mm, encoder tuyệt đối nên không cần v�
 
 Nếu công thức không thể chạy được, máy báo lỗi 10 đến 13 ngay khi bấm Chạy và không trục nào chuyển động. Ví dụ, với tốc độ 400 mm/s và chiều dài 1000 mm thì bàn cưa sẽ đâm vào mắt đo (lỗi 11).
 
-### Giả lập sự cố
+## Giả lập sự cố
 
 | Sự cố | Máy phản ứng |
 |---|---|
@@ -77,7 +79,7 @@ Nếu công thức không thể chạy được, máy báo lỗi 10 đến 13 ng
 
 Ngoài ra có thể giả lập lỗi drive và đứt cáp trước từng trục hoặc từng module I/O. Drive bàn cưa lỗi đúng lúc đang cắt thì ống vẫn trôi và lưỡi cưa gãy, giống như trên máy thật.
 
-### Chương trình CODESYS
+## Chương trình CODESYS
 
 - `ST_VaoSaw`, `ST_RaSaw`, `ST_CongThucSaw`, `ST_TrangThaiSaw`, `GVL_Saw`, `FB_Saw` (chu trình), `PLC_SAW` (chạy ba trục), cùng `FB_TrucTay`, `ST_LenhTay`, `ST_TrangThaiTay`. Gọi `PLC_SAW` trong EtherCAT_Task. Tên ba trục SoftMotion: `Truc_BanCua`, `Truc_LuoiCua`, `Truc_MatDo`.
 - Script tạo sẵn project: chạy `01_cai_esi.py` rồi `07_tao_saw.py` trong `codesys/tao-project/`. Cài lại `AxisSim.xml` để CODESYS có slave `AXISSIM-SAW`.

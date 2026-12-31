@@ -142,7 +142,7 @@ pub static SPEC: Spec = Spec {
         Counter { name: "Đã xuất", var: "Retrieved", english: "retrieved" },
         Counter { name: "Đang tồn", var: "Stock", english: "stock" },
         Counter { name: "Chuyến kép", var: "Doubles", english: "double cycles" },
-        Counter { name: "Thùng lạ đã đưa ra", var: "Returned", english: "returned" },
+        Counter { name: "Thùng lạ ra", var: "Returned", english: "returned" },
         Counter { name: "Sai lệch", var: "Mismatches", english: "mismatches" },
     ],
     errors: &[
@@ -181,7 +181,7 @@ pub static SPEC: Spec = Spec {
         ("Chỉnh thùng trên càng", "Đặt thùng bị trượt về lại giữa bàn nâng"),
     ],
     clear: "Lấy hết thùng ra khỏi kho, cẩu và băng tải",
-    rate: "Lượt cất và xuất/phút",
+    rate: "Lượt/phút",
     views: &[
         ("Toàn cảnh", [-68.0, 28.0, 1.02], [-60.0, -900.0, 1300.0]),
         ("Lối đi", [-160.0, 30.0, 0.84], [150.0, -700.0, 1150.0]),

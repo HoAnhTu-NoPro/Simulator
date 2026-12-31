@@ -79,7 +79,7 @@ pub static SPEC: Spec = Spec {
         Counter { name: "Ống loại", var: "Scrap", english: "scrap pieces" },
         Counter { name: "Trong bó", var: "InBundle", english: "pieces in bundle" },
         Counter { name: "Bó xong", var: "Bundles", english: "bundles" },
-        Counter { name: "Vừa cắt (0,1 mm)", var: "LastLength", english: "last length (0.1 mm)" },
+        Counter { name: "Dài 0,1 mm", var: "LastLength", english: "last length (0.1 mm)" },
         Counter { name: "Trễ lệnh (ms)", var: "Delay", english: "command delay (ms)" },
     ],
     errors: &[

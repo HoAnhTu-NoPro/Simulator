@@ -1,4 +1,6 @@
-## Wheel sorter phân loại kiện
+# Wheel sorter phân loại kiện
+
+![Wheel sorter đang phân loại kiện](sorter.png)
 
 Dây chuyền phân loại kiện hàng bằng ba bàn bánh xe xoay. Kiện dài ngắn khác nhau đi từ băng cấp sang băng tách, được thả từng kiện một vào băng chính với khoảng cách đều, rồi chui qua cổng máy quét mã vạch. Máy quét báo số máng của từng kiện. Chương trình nhớ kiện nào đang ở đâu trên băng, và mỗi bàn bánh xe xoay sang trái hoặc sang phải đúng lúc để đưa kiện vào một trong sáu máng. Kiện không đọc được mã, kiện có máng đang đầy và kiện lạ đi thẳng tới cuối băng.
 
@@ -11,7 +13,7 @@ Dây chuyền phân loại kiện hàng bằng ba bàn bánh xe xoay. Kiện dà
 - **Va chạm:** kiện đâm vào mép máng, đâm vào kiện đang kẹt, hoặc rơi khỏi băng thì máy dừng và báo lý do. Bấm **Dọn máy**, **Xóa lỗi** rồi **Chạy** lại.
 - **Dọn máy:** nút này lấy hết kiện ra khỏi băng và máng. Dùng khi đã xóa lỗi mà máy vẫn báo lỗi lại, ví dụ một kiện kẹt dưới mắt thần.
 
-### Ba trục servo
+## Ba trục servo
 
 | Trục | Việc | Hành trình | Gốc | Tốc độ tối đa | Gia tốc tối đa |
 |---|---|---|---|---|---|
@@ -21,7 +23,7 @@ Dây chuyền phân loại kiện hàng bằng ba bàn bánh xe xoay. Kiện dà
 
 Góc dương đưa kiện sang trái, góc âm đưa kiện sang phải, nhìn theo chiều băng chạy. Các bánh quay để đẩy kiện nhờ động cơ riêng, bật bằng tín hiệu ra **Bánh xe trạm quay**.
 
-### Công thức
+## Công thức
 
 | Thông số | Mặc định | Khoảng cho phép | Ý nghĩa |
 |---|---|---|---|
@@ -43,7 +45,7 @@ Khoảng cách kiện phải đủ để kiện trước rời bàn và bánh xo
 
 Số hạng `500 + 0,26 v` không bao giờ nhỏ hơn 690. Với cài đặt mặc định, khoảng cách ít nhất là 1207 mm. Muốn chạy nhanh hơn, hãy tăng tốc độ xoay và giảm khoảng cách kiện.
 
-### Thử sự cố
+## Thử sự cố
 
 | Sự cố | Điều xảy ra |
 |---|---|
@@ -59,7 +61,7 @@ Số hạng `500 + 0,26 v` không bao giờ nhỏ hơn 690. Với cài đặt m�
 
 Nút **Lấy bớt một kiện** nhấc một kiện ra khỏi băng chính. Nút **Đặt thêm một kiện** đặt một kiện chưa quét vào sau máy quét. Cả hai không làm kiện khác vào sai máng: kiện bị lấy được đếm ở **Mất dấu**, kiện đặt thêm được đếm ở **Kiện lạ** và đi tới cuối băng. Ngoài ra còn có lỗi drive và đứt cáp trước từng trục hoặc từng module I/O.
 
-### Mạng EtherCAT của máy phân loại
+## Mạng EtherCAT của máy phân loại
 
 | Slave | Thiết bị | Việc |
 |---|---|---|
@@ -123,7 +125,7 @@ Tín hiệu ra:
 
 Xung đo băng đổi trạng thái sau mỗi 50 mm băng chạy. Địa chỉ là số máng dạng nhị phân, đọc cùng lúc với **Đã đọc mã**: 1 là trái 1, 2 là phải 1, 3 là trái 2, 4 là phải 2, 5 là trái 3, 6 là phải 3.
 
-### Chương trình CODESYS của máy phân loại
+## Chương trình CODESYS của máy phân loại
 
 - `ST_VaoSorter`, `ST_RaSorter`, `ST_CongThucSorter`, `ST_TrangThaiSorter`, `GVL_Sorter`, `FB_Sorter` (chu trình), `PLC_SORTER` (chạy ba trục), cùng `FB_TrucTay`, `ST_LenhTay`, `ST_TrangThaiTay`. Gọi `PLC_SORTER` trong EtherCAT_Task. Tên ba trục SoftMotion: `Truc_Xoay1`, `Truc_Xoay2`, `Truc_Xoay3`.
 - Script tạo sẵn project: chạy trong CODESYS bằng **Tools > Scripting > Execute Script File**, `01_cai_esi.py` trước rồi `04_tao_sorter.py` trong `codesys/tao-project/`.
@@ -168,7 +170,7 @@ Mã lỗi:
 
 `FB_Sorter` đã được so từng chu kỳ với chu trình trong AxisSim bằng một bộ dịch ST riêng, có dừng giữa chừng, sự cố và lệnh trễ. Chương trình này và script tạo project **chưa chạy trên CODESYS thật**.
 
-### Giới hạn của máy phân loại
+## Giới hạn của máy phân loại
 
 - Mắt thần hỏng hoặc bị che mãi làm máy dừng với mã lỗi. Riêng mắt thần báo đầy của máng bị che mãi thì đèn của máng sáng, và kiện của máng đó đi tới cuối băng. Bit địa chỉ của máy quét bị đứt dây thì chương trình không thể biết, và kiện vào sai máng hoặc bị coi là không đọc được.
 - Kiện bị lấy đi ở giữa mắt thần và bàn bánh xe đang rẽ làm máy dừng với lỗi 61, 62 hoặc 63, vì chương trình không phân biệt được với kiện kẹt ở cửa máng.

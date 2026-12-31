@@ -35,9 +35,8 @@ fn step(g: &Rig) -> u16 {
 }
 /// A copy of the mechanics, to look inside.
 fn store(g: &Rig) -> Store {
-    let copy = g.s.machine.machine.copy();
-    // Every machine of this table is a `Store`.
-    unsafe { *Box::from_raw(Box::into_raw(copy) as *mut Store) }
+    let copy: Box<dyn std::any::Any> = g.s.machine.machine.copy();
+    *copy.downcast().unwrap()
 }
 fn in_bins(g: &Rig) -> usize {
     store(g).bins.iter().flatten().count()

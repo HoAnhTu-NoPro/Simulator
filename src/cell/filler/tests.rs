@@ -31,11 +31,12 @@ const BY_CAP: usize = 4;
 
 /// The mechanics themselves; the frame only knows the trait.
 fn line(g: &Rig) -> &Line {
-    assert_eq!(g.s.machine.spec.id, "filler");
-    unsafe { &*(g.s.machine.machine.as_ref() as *const dyn Machine as *const Line) }
+    let m: &dyn std::any::Any = &*g.s.machine.machine;
+    m.downcast_ref().unwrap()
 }
 fn line_mut(g: &mut Rig) -> &mut Line {
-    unsafe { &mut *(g.s.machine.machine.as_mut() as *mut dyn Machine as *mut Line) }
+    let m: &mut dyn std::any::Any = &mut *g.s.machine.machine;
+    m.downcast_mut().unwrap()
 }
 fn step(g: &Rig, station: usize) -> u16 {
     g.status().steps[station]

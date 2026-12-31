@@ -194,8 +194,8 @@ pub(crate) use entries;
 // ---- what a machine brings along ----
 
 /// The mechanics. World in mm: X to the right, Y away from the viewer, Z up, the
-/// floor at Z = 0.
-pub trait Machine: Send {
+/// floor at Z = 0. `Any` lets tests look inside.
+pub trait Machine: Send + std::any::Any {
     fn copy(&self) -> Box<dyn Machine>;
     /// Moves on by `dt` seconds. Not called after a crash. `r` are the settings.
     fn step(&mut self, dt: f64, out: Bits, axes: [f64; 3], r: &[f64]);

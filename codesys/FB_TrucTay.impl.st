@@ -26,7 +26,7 @@ bJogLui := stLenh.bJogNeg AND NOT stLenh.bJogPos AND fbPower.Status AND NOT stLe
 bJogTien := stLenh.bJogPos AND NOT stLenh.bJogNeg AND fbPower.Status AND NOT stLenh.bStop
            AND Axis.fSetPosition + fDungXe < stLenh.fUpperLimit;
 
-(* Lệnh mới *)
+(* Lệnh mới. Trục đang chạy thì qua bước 8 hoặc 18 trước, để Execute hạ đủ một chu kỳ *)
 IF rMove.Q OR rShuttle.Q OR rHome.Q OR stLenh.bReset THEN
     stTrangThai.bError := FALSE;
     stTrangThai.bDone := FALSE;
@@ -39,15 +39,25 @@ IF NOT fbPower.Status OR stLenh.bStop OR stLenh.bJogNeg OR stLenh.bJogPos THEN
     END_IF
 ELSIF rMove.Q THEN
     fDich := stLenh.fTarget;
-    nBuoc := 9;
+    IF nBuoc = 10 OR nBuoc = 20 OR nBuoc = 40 THEN
+        nBuoc := 8;
+    ELSE
+        nBuoc := 9;
+    END_IF
 ELSIF rShuttle.Q THEN
-    nBuoc := 19;
+    IF nBuoc = 10 OR nBuoc = 20 OR nBuoc = 40 THEN
+        nBuoc := 18;
+    ELSE
+        nBuoc := 19;
+    END_IF
 ELSIF rHome.Q THEN
     nBuoc := 60;
 END_IF
 
 (* Các bước 9, 19, 39 hạ Execute một chu kỳ để lệnh sau có sườn lên *)
 CASE nBuoc OF
+    8:
+        nBuoc := 9;
     9:
         nBuoc := 10;
     10:
@@ -55,6 +65,8 @@ CASE nBuoc OF
             stTrangThai.bDone := TRUE;
             nBuoc := 0;
         END_IF
+    18:
+        nBuoc := 19;
     19:
         fDich := stLenh.fPointA;
         nBuoc := 20;

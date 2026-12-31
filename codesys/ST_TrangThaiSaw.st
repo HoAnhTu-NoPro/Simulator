@@ -11,7 +11,7 @@ STRUCT
     nScrap      : UINT;  (* ống loại *)
     nInBundle   : UINT;  (* trong bó *)
     nBundles    : UINT;  (* bó xong *)
-    nLastLength : UINT;  (* vừa cắt (0,1 mm) *)
+    nLastLength : UINT;  (* dài 0,1 mm *)
     nDelay      : UINT;  (* trễ lệnh (ms) *)
 END_STRUCT
 END_TYPE

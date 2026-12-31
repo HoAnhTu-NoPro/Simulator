@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# Tao project AxisSimSaw: PLC, EtherCAT master, 3 slave truc, tu dieu khien AXISSIM-SAW, 1 module AXISSIM-IO16, 3 truc SoftMotion.
+# Tao project AxisSimSaw: PLC, EtherCAT master, 3 slave truc, tu dieu khien AXISSIM-SAW, 3 module AXISSIM-IO16, 3 truc SoftMotion.
 # Project nam canh thu muc codesys. Chay 01_cai_esi.py truoc.
 from __future__ import print_function
 import codecs
@@ -9,7 +9,7 @@ import traceback
 HERE = os.path.dirname(os.path.abspath(__file__))
 ST = os.path.dirname(HERE)
 PRJ = os.path.join(os.path.dirname(ST), "AxisSimSaw.project")
-AXES = ["Day", "Hai", "Ba"]
+AXES = ["BanCua", "LuoiCua", "MatDo"]
 CH = {}
 for n, f in (("power", "bPower"), ("stop", "bStop"), ("jog negative", "bJogNeg"), ("jog positive", "bJogPos"),
              ("move", "bMove"), ("shuttle", "bShuttle"), ("home", "bHome"), ("reset", "bReset"),
@@ -27,23 +27,60 @@ PANEL = {
     "DI button reset": "stVao.bReset",
     "DI emergency stop OK": "stVao.bEstopOk",
     "DI machine OK": "stVao.bMachineOk",
-    "Recipe push velocity (mm/s)": "stCongThuc.fPushVel",
-    "Recipe push acceleration (mm/s2)": "stCongThuc.fPushAcc",
-    "Recipe push position (mm)": "stCongThuc.fPushTo",
+    "Recipe line velocity (mm/s)": "stCongThuc.fLineVel",
+    "Recipe cut length (mm)": "stCongThuc.fLength",
+    "Recipe pipe diameter (mm)": "stCongThuc.fPipeDia",
+    "Recipe bundle size": "stCongThuc.fBundleSize",
+    "Recipe cutting feed (mm/s)": "stCongThuc.fCutFeed",
+    "Recipe synchronous acceleration (mm/s2)": "stCongThuc.fSyncAcc",
+    "Recipe return velocity (mm/s)": "stCongThuc.fReturnVel",
+    "Recipe return acceleration (mm/s2)": "stCongThuc.fReturnAcc",
+    "Recipe length trim (mm)": "stCongThuc.fTrim",
+    "Recipe delay compensation (0 or 1)": "stCongThuc.fDelayComp",
+    "Recipe outfeed table velocity (mm/s)": "stCongThuc.fTableVel",
     "DO lamp green": "stRa.bLampGreen",
     "DO lamp red": "stRa.bLampRed",
     "PLC running": "stTrangThai.nRunning",
     "PLC error ID": "stTrangThai.nErrorID",
-    "PLC step push": "stTrangThai.nStepPush",
-    "PLC step belt": "stTrangThai.nStepBelt",
-    "PLC pushed": "stTrangThai.nPushed",
-    "PLC waits": "stTrangThai.nWaits",
+    "PLC step saw": "stTrangThai.nStepSaw",
+    "PLC step length eye": "stTrangThai.nStepEye",
+    "PLC step outfeed": "stTrangThai.nStepOut",
+    "PLC step bundle": "stTrangThai.nStepBundle",
+    "PLC good pieces": "stTrangThai.nGood",
+    "PLC scrap pieces": "stTrangThai.nScrap",
+    "PLC pieces in bundle": "stTrangThai.nInBundle",
+    "PLC bundles": "stTrangThai.nBundles",
+    "PLC last length (0.1 mm)": "stTrangThai.nLastLength",
+    "PLC command delay (ms)": "stTrangThai.nDelay",
 }
 IO = [
-    ("IO_Bang", {
-        "DI 1": "stVao.bBoxAtStop",
-        "DI 2": "stVao.bBoxOff",
-        "DO 1": "stRa.bBelt",
+    ("IO_Tuyen", {
+        "DI 1": "stVao.bPipeLeft",
+        "DI 2": "stVao.bPipeAtSaw",
+        "DI 3": "stVao.bWheelPulse",
+        "DO 1": "stRa.bLineRun",
+    }),
+    ("IO_Cua", {
+        "DI 1": "stVao.bClampOpen",
+        "DI 2": "stVao.bClampClosed",
+        "DI 3": "stVao.bSawAtSpeed",
+        "DI 4": "stVao.bSawMotorOk",
+        "DI 5": "stVao.bBladeWhole",
+        "DO 1": "stRa.bClampClose",
+        "DO 2": "stRa.bSawMotor",
+    }),
+    ("IO_Ra", {
+        "DI 1": "stVao.bLengthEye",
+        "DI 2": "stVao.bTiltEntry",
+        "DI 3": "stVao.bPieceAtEnd",
+        "DI 4": "stVao.bLengthOk",
+        "DI 5": "stVao.bTiltHome",
+        "DI 6": "stVao.bTiltDown",
+        "DI 7": "stVao.bBinEmpty",
+        "DO 1": "stRa.bRollers",
+        "DO 2": "stRa.bTiltGood",
+        "DO 3": "stRa.bTiltScrap",
+        "DO 4": "stRa.bBundleOut",
     }),
 ]
 

@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# Tao project AxisSimFiller: PLC, EtherCAT master, 3 slave truc, tu dieu khien AXISSIM-FIL, 1 module AXISSIM-IO16, 3 truc SoftMotion.
+# Tao project AxisSimFiller: PLC, EtherCAT master, 3 slave truc, tu dieu khien AXISSIM-FIL, 4 module AXISSIM-IO16, 3 truc SoftMotion.
 # Project nam canh thu muc codesys. Chay 01_cai_esi.py truoc.
 from __future__ import print_function
 import codecs
@@ -9,7 +9,7 @@ import traceback
 HERE = os.path.dirname(os.path.abspath(__file__))
 ST = os.path.dirname(HERE)
 PRJ = os.path.join(os.path.dirname(ST), "AxisSimFiller.project")
-AXES = ["Day", "Hai", "Ba"]
+AXES = ["Bom", "VoiRot", "DauSiet"]
 CH = {}
 for n, f in (("power", "bPower"), ("stop", "bStop"), ("jog negative", "bJogNeg"), ("jog positive", "bJogPos"),
              ("move", "bMove"), ("shuttle", "bShuttle"), ("home", "bHome"), ("reset", "bReset"),
@@ -27,23 +27,81 @@ PANEL = {
     "DI button reset": "stVao.bReset",
     "DI emergency stop OK": "stVao.bEstopOk",
     "DI machine OK": "stVao.bMachineOk",
-    "Recipe push velocity (mm/s)": "stCongThuc.fPushVel",
-    "Recipe push acceleration (mm/s2)": "stCongThuc.fPushAcc",
-    "Recipe push position (mm)": "stCongThuc.fPushTo",
+    "Recipe fill volume (ml)": "stCongThuc.fVolume",
+    "Recipe bottle height (mm)": "stCongThuc.fBottleH",
+    "Recipe pump trim (%)": "stCongThuc.fTrim",
+    "Recipe nozzle gap (mm)": "stCongThuc.fDipGap",
+    "Recipe fill flow (ml/s)": "stCongThuc.fFillFlow",
+    "Recipe suction flow (ml/s)": "stCongThuc.fSuckFlow",
+    "Recipe pump acceleration (mm/s2)": "stCongThuc.fPumpAcc",
+    "Recipe nozzle velocity (mm/s)": "stCongThuc.fNozzleVel",
+    "Recipe nozzle acceleration (mm/s2)": "stCongThuc.fNozzleAcc",
+    "Recipe head velocity (mm/s)": "stCongThuc.fHeadVel",
+    "Recipe head acceleration (mm/s2)": "stCongThuc.fHeadAcc",
+    "Recipe filling belt velocity (mm/s)": "stCongThuc.fBeltVel",
+    "Recipe capping belt velocity (mm/s)": "stCongThuc.fLineVel",
     "DO lamp green": "stRa.bLampGreen",
     "DO lamp red": "stRa.bLampRed",
     "PLC running": "stTrangThai.nRunning",
     "PLC error ID": "stTrangThai.nErrorID",
-    "PLC step push": "stTrangThai.nStepPush",
-    "PLC step belt": "stTrangThai.nStepBelt",
-    "PLC pushed": "stTrangThai.nPushed",
-    "PLC waits": "stTrangThai.nWaits",
+    "PLC step filling": "stTrangThai.nStepFill",
+    "PLC step pump": "stTrangThai.nStepPump",
+    "PLC step capping": "stTrangThai.nStepCap",
+    "PLC step check": "stTrangThai.nStepCheck",
+    "PLC filled": "stTrangThai.nFilled",
+    "PLC capped": "stTrangThai.nCapped",
+    "PLC good": "stTrangThai.nGood",
+    "PLC wrong weight": "stTrangThai.nBadWeight",
+    "PLC bad cap": "stTrangThai.nBadCap",
 }
 IO = [
-    ("IO_Bang", {
-        "DI 1": "stVao.bBoxAtStop",
-        "DI 2": "stVao.bBoxOff",
-        "DO 1": "stRa.bBelt",
+    ("IO_Rot", {
+        "DI 1": "stVao.bInLow",
+        "DI 2": "stVao.bInNeck",
+        "DI 3": "stVao.bNeck1",
+        "DI 4": "stVao.bNeck2",
+        "DI 5": "stVao.bNeck3",
+        "DI 6": "stVao.bNeck4",
+        "DI 7": "stVao.bGateInShut",
+        "DI 8": "stVao.bGateOutShut",
+        "DO 1": "stRa.bFillBelt",
+        "DO 2": "stRa.bGateIn",
+        "DO 3": "stRa.bGateOut",
+    }),
+    ("IO_Bom", {
+        "DI 1": "stVao.bSuctionOpen",
+        "DI 2": "stVao.bSuctionShut",
+        "DI 3": "stVao.bOutletOpen",
+        "DI 4": "stVao.bOutletShut",
+        "DI 5": "stVao.bTankLow",
+        "DI 6": "stVao.bTankHigh",
+        "DI 7": "stVao.bPressureHigh",
+        "DO 1": "stRa.bSuction",
+        "DO 2": "stRa.bOutlet",
+        "DO 3": "stRa.bTankFill",
+    }),
+    ("IO_Nap", {
+        "DI 1": "stVao.bQueue",
+        "DI 2": "stVao.bCapReady",
+        "DI 3": "stVao.bCapBottle",
+        "DI 4": "stVao.bCapInShut",
+        "DI 5": "stVao.bCapOutShut",
+        "DI 6": "stVao.bClampShut",
+        "DI 7": "stVao.bTorqueOk",
+        "DO 1": "stRa.bLineBelt",
+        "DO 2": "stRa.bCapIn",
+        "DO 3": "stRa.bCapOut",
+        "DO 4": "stRa.bClamp",
+        "DO 5": "stRa.bSpin",
+    }),
+    ("IO_Kiem", {
+        "DI 1": "stVao.bCheckBottle",
+        "DI 2": "stVao.bWeightOk",
+        "DI 3": "stVao.bCapOk",
+        "DI 4": "stVao.bPusherBack",
+        "DI 5": "stVao.bPusherOut",
+        "DO 1": "stRa.bCheckOut",
+        "DO 2": "stRa.bPusher",
     }),
 ]
 

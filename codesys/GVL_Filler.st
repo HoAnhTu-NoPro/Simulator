@@ -4,6 +4,6 @@ VAR_GLOBAL
     stRa        : ST_RaFiller;
     stCongThuc  : ST_CongThucFiller;
     stTrangThai : ST_TrangThaiFiller;
-    stLenhDay, stLenhHai, stLenhBa : ST_LenhTay;
-    stTrangThaiDay, stTrangThaiHai, stTrangThaiBa : ST_TrangThaiTay;
+    stLenhBom, stLenhVoiRot, stLenhDauSiet : ST_LenhTay;
+    stTrangThaiBom, stTrangThaiVoiRot, stTrangThaiDauSiet : ST_TrangThaiTay;
 END_VAR

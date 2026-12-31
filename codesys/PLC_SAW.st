@@ -3,7 +3,7 @@
 PROGRAM PLC_SAW
 VAR
     fbMay       : FB_Saw;
-    fbTrucDay, fbTrucHai, fbTrucBa : FB_TrucTay;
+    fbTrucBanCua, fbTrucLuoiCua, fbTrucMatDo : FB_TrucTay;
     stLenh      : ARRAY[1..3] OF ST_LenhTay;        (* lệnh thật sự tới ba trục *)
     fTocDo, fGiaToc : ARRAY[1..3] OF LREAL;         (* tốc độ và gia tốc của lệnh đó *)
     fDaGui      : ARRAY[1..3] OF LREAL;             (* đích đã ra lệnh *)
@@ -26,20 +26,22 @@ END_IF
 (* Trạng thái ba trục *)
 fbMay.fDt := TIME_TO_LREAL(tNay - tTruoc) / 1000;
 tTruoc := tNay;
-fbMay.fViTri[1] := Truc_Day.fActPosition;
-fbMay.fViTri[2] := Truc_Hai.fActPosition;
-fbMay.fViTri[3] := Truc_Ba.fActPosition;
-fbMay.bDangChay[1] := ABS(Truc_Day.fActVelocity) > 0.5;
-fbMay.bDangChay[2] := ABS(Truc_Hai.fActVelocity) > 0.5;
-fbMay.bDangChay[3] := ABS(Truc_Ba.fActVelocity) > 0.5;
-fbMay.bSanSang[1] := GVL_Saw.stTrangThaiDay.bPowered AND NOT GVL_Saw.stTrangThaiDay.bError;
-fbMay.bSanSang[2] := GVL_Saw.stTrangThaiHai.bPowered AND NOT GVL_Saw.stTrangThaiHai.bError;
-fbMay.bSanSang[3] := GVL_Saw.stTrangThaiBa.bPowered AND NOT GVL_Saw.stTrangThaiBa.bError;
+fbMay.fViTri[1] := Truc_BanCua.fActPosition;
+fbMay.fViTri[2] := Truc_LuoiCua.fActPosition;
+fbMay.fViTri[3] := Truc_MatDo.fActPosition;
+fbMay.bDangChay[1] := ABS(Truc_BanCua.fActVelocity) > 0.5;
+fbMay.bDangChay[2] := ABS(Truc_LuoiCua.fActVelocity) > 0.5;
+fbMay.bDangChay[3] := ABS(Truc_MatDo.fActVelocity) > 0.5;
+fbMay.bSanSang[1] := GVL_Saw.stTrangThaiBanCua.bPowered AND NOT GVL_Saw.stTrangThaiBanCua.bError;
+fbMay.bSanSang[2] := GVL_Saw.stTrangThaiLuoiCua.bPowered AND NOT GVL_Saw.stTrangThaiLuoiCua.bError;
+fbMay.bSanSang[3] := GVL_Saw.stTrangThaiMatDo.bPowered AND NOT GVL_Saw.stTrangThaiMatDo.bError;
 
 (* Module mất kết nối thì máy dừng ngay với lỗi 4. Khi cáp nối lại, master tự đưa slave về OP;
    máy chỉ chạy lại sau nút Xóa lỗi và Chạy. *)
 EtherCAT_Master_SoftMotion.AutoSetOperational := TRUE;
-fbMay.bIoOk := IO_Bang.wState = ETC_SLAVE_STATE.ETC_SLAVE_OPERATIONAL;
+fbMay.bIoOk := IO_Tuyen.wState = ETC_SLAVE_STATE.ETC_SLAVE_OPERATIONAL
+    AND IO_Cua.wState = ETC_SLAVE_STATE.ETC_SLAVE_OPERATIONAL
+    AND IO_Ra.wState = ETC_SLAVE_STATE.ETC_SLAVE_OPERATIONAL;
 
 fbMay(stVao := GVL_Saw.stVao, stCongThuc := GVL_Saw.stCongThuc,
       stRa => GVL_Saw.stRa, stTrangThai => GVL_Saw.stTrangThai);
@@ -89,21 +91,21 @@ FOR i := 1 TO 3 DO
         END_IF
     ELSE
         CASE i OF
-            1: stLenh[1] := GVL_Saw.stLenhDay;
-            2: stLenh[2] := GVL_Saw.stLenhHai;
-            3: stLenh[3] := GVL_Saw.stLenhBa;
+            1: stLenh[1] := GVL_Saw.stLenhBanCua;
+            2: stLenh[2] := GVL_Saw.stLenhLuoiCua;
+            3: stLenh[3] := GVL_Saw.stLenhMatDo;
         END_CASE
         stLenh[i].bReset := stLenh[i].bReset OR GVL_Saw.stVao.bReset;
     END_IF
     stLenh[i].bPower := TRUE;
 END_FOR
-stLenh[1].fLowerLimit := GVL_Saw.stLenhDay.fLowerLimit;
-stLenh[1].fUpperLimit := GVL_Saw.stLenhDay.fUpperLimit;
-stLenh[2].fLowerLimit := GVL_Saw.stLenhHai.fLowerLimit;
-stLenh[2].fUpperLimit := GVL_Saw.stLenhHai.fUpperLimit;
-stLenh[3].fLowerLimit := GVL_Saw.stLenhBa.fLowerLimit;
-stLenh[3].fUpperLimit := GVL_Saw.stLenhBa.fUpperLimit;
+stLenh[1].fLowerLimit := GVL_Saw.stLenhBanCua.fLowerLimit;
+stLenh[1].fUpperLimit := GVL_Saw.stLenhBanCua.fUpperLimit;
+stLenh[2].fLowerLimit := GVL_Saw.stLenhLuoiCua.fLowerLimit;
+stLenh[2].fUpperLimit := GVL_Saw.stLenhLuoiCua.fUpperLimit;
+stLenh[3].fLowerLimit := GVL_Saw.stLenhMatDo.fLowerLimit;
+stLenh[3].fUpperLimit := GVL_Saw.stLenhMatDo.fUpperLimit;
 
-fbTrucDay(Axis := Truc_Day, stLenh := stLenh[1], stTrangThai => GVL_Saw.stTrangThaiDay);
-fbTrucHai(Axis := Truc_Hai, stLenh := stLenh[2], stTrangThai => GVL_Saw.stTrangThaiHai);
-fbTrucBa(Axis := Truc_Ba, stLenh := stLenh[3], stTrangThai => GVL_Saw.stTrangThaiBa);
+fbTrucBanCua(Axis := Truc_BanCua, stLenh := stLenh[1], stTrangThai => GVL_Saw.stTrangThaiBanCua);
+fbTrucLuoiCua(Axis := Truc_LuoiCua, stLenh := stLenh[2], stTrangThai => GVL_Saw.stTrangThaiLuoiCua);
+fbTrucMatDo(Axis := Truc_MatDo, stLenh := stLenh[3], stTrangThai => GVL_Saw.stTrangThaiMatDo);

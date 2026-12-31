@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# Tao project AxisSimWrapper: PLC, EtherCAT master, 3 slave truc, tu dieu khien AXISSIM-WRP, 1 module AXISSIM-IO16, 3 truc SoftMotion.
+# Tao project AxisSimWrapper: PLC, EtherCAT master, 3 slave truc, tu dieu khien AXISSIM-WRP, 3 module AXISSIM-IO16, 3 truc SoftMotion.
 # Project nam canh thu muc codesys. Chay 01_cai_esi.py truoc.
 from __future__ import print_function
 import codecs
@@ -9,7 +9,7 @@ import traceback
 HERE = os.path.dirname(os.path.abspath(__file__))
 ST = os.path.dirname(HERE)
 PRJ = os.path.join(os.path.dirname(ST), "AxisSimWrapper.project")
-AXES = ["Day", "Hai", "Ba"]
+AXES = ["Ban", "Mang", "Ep"]
 CH = {}
 for n, f in (("power", "bPower"), ("stop", "bStop"), ("jog negative", "bJogNeg"), ("jog positive", "bJogPos"),
              ("move", "bMove"), ("shuttle", "bShuttle"), ("home", "bHome"), ("reset", "bReset"),
@@ -27,23 +27,65 @@ PANEL = {
     "DI button reset": "stVao.bReset",
     "DI emergency stop OK": "stVao.bEstopOk",
     "DI machine OK": "stVao.bMachineOk",
-    "Recipe push velocity (mm/s)": "stCongThuc.fPushVel",
-    "Recipe push acceleration (mm/s2)": "stCongThuc.fPushAcc",
-    "Recipe push position (mm)": "stCongThuc.fPushTo",
+    "Recipe foot wraps": "stCongThuc.fFootWraps",
+    "Recipe top wraps": "stCongThuc.fTopWraps",
+    "Recipe overlap (percent)": "stCongThuc.fOverlap",
+    "Recipe film above the top (mm)": "stCongThuc.fOver",
+    "Recipe foot position (mm)": "stCongThuc.fFoot",
+    "Recipe table speed (rpm)": "stCongThuc.fRpm",
+    "Recipe table acceleration (deg/s2)": "stCongThuc.fTableAcc",
+    "Recipe carriage velocity (mm/s)": "stCongThuc.fCarriageVel",
+    "Recipe press velocity (mm/s)": "stCongThuc.fPressVel",
+    "Recipe press touch velocity (mm/s)": "stCongThuc.fPressSlow",
+    "Recipe press acceleration (mm/s2)": "stCongThuc.fPressAcc",
     "DO lamp green": "stRa.bLampGreen",
     "DO lamp red": "stRa.bLampRed",
     "PLC running": "stTrangThai.nRunning",
     "PLC error ID": "stTrangThai.nErrorID",
-    "PLC step push": "stTrangThai.nStepPush",
-    "PLC step belt": "stTrangThai.nStepBelt",
-    "PLC pushed": "stTrangThai.nPushed",
-    "PLC waits": "stTrangThai.nWaits",
+    "PLC step infeed": "stTrangThai.nStepFeed",
+    "PLC step wrapping": "stTrangThai.nStepWrap",
+    "PLC step outfeed": "stTrangThai.nStepOut",
+    "PLC good pallets": "stTrangThai.nGood",
+    "PLC bad pallets": "stTrangThai.nBad",
+    "PLC film breaks": "stTrangThai.nBreaks",
+    "PLC turns of this pallet": "stTrangThai.nTurns",
+    "PLC load height (mm)": "stTrangThai.nHeight",
 }
 IO = [
-    ("IO_Bang", {
-        "DI 1": "stVao.bBoxAtStop",
-        "DI 2": "stVao.bBoxOff",
-        "DO 1": "stRa.bBelt",
+    ("IO_BangTai", {
+        "DI 1": "stVao.bPalletWait",
+        "DI 2": "stVao.bTooHigh",
+        "DI 3": "stVao.bShifted",
+        "DI 4": "stVao.bGapInFree",
+        "DI 5": "stVao.bGapOutFree",
+        "DI 6": "stVao.bOutFree",
+        "DI 7": "stVao.bWrapOk",
+        "DO 1": "stRa.bInfeedRun",
+        "DO 2": "stRa.bOutfeedRun",
+    }),
+    ("IO_BanXoay", {
+        "DI 1": "stVao.bPalletOn",
+        "DI 2": "stVao.bTableHome",
+        "DI 3": "stVao.bClampOpened",
+        "DI 4": "stVao.bClampShut",
+        "DI 5": "stVao.bCutOut",
+        "DI 6": "stVao.bCutHome",
+        "DI 7": "stVao.bWireHot",
+        "DI 8": "stVao.bWipeOut",
+        "DI 9": "stVao.bWipeHome",
+        "DO 1": "stRa.bTableRun",
+        "DO 2": "stRa.bClampOpen",
+        "DO 3": "stRa.bCutter",
+        "DO 4": "stRa.bWireHeat",
+        "DO 5": "stRa.bWiper",
+    }),
+    ("IO_CotMang", {
+        "DI 1": "stVao.bLoadTop",
+        "DI 2": "stVao.bPressNear",
+        "DI 3": "stVao.bPressOn",
+        "DI 4": "stVao.bFilmOk",
+        "DI 5": "stVao.bFilmLow",
+        "DO 1": "stRa.bFilmFeed",
     }),
 ]
 

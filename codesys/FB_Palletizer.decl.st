@@ -9,6 +9,7 @@ VAR_INPUT
     fViTri      : ARRAY[1..3] OF LREAL;     (* vị trí thực tế *)
     bSanSang    : ARRAY[1..3] OF BOOL;      (* có nguồn, không lỗi *)
     bDangChay   : ARRAY[1..3] OF BOOL;      (* trục đang chuyển động *)
+    bIoOk       : BOOL := TRUE;             (* đủ ba module I/O ở OP *)
 END_VAR
 VAR_OUTPUT
     stRa        : ST_RaPallet;

@@ -777,6 +777,8 @@ impl App {
 
     fn dialogs(&mut self, ctx: &egui::Context) {
         let Some(mut dialog) = self.dialog.take() else { return };
+        // The PLC can come while the dialog is open.
+        let master = self.bus.lock().master();
         let mut close = false;
         let mut next = None;
         let modal = egui::Modal::new(egui::Id::unique("dialog")).frame(egui::Frame::popup(&ctx.global_style()).inner_margin(18.0)).show(ctx, |ui| match &mut dialog {
@@ -865,6 +867,7 @@ impl App {
                     cfg.name = cfg.name.trim().into();
                     let twin = self.work.axes.iter().enumerate().any(|(i, a)| a.name == cfg.name && Some(i) != *axis);
                     match cfg.check() {
+                        _ if master => *error = "Dừng PLC trước khi thêm hoặc sửa trục".into(),
                         Ok(()) if twin => *error = format!("Đã có trục tên {}", cfg.name),
                         Ok(()) => {
                             self.apply(*axis, cfg);
@@ -907,8 +910,12 @@ impl App {
                 ui.heading("Xóa trục");
                 ui.label(format!("Xóa trục {} và cài đặt của nó?", self.work.axes[*i].name));
                 if buttons(ui, "Xóa", &mut close) {
-                    self.remove(*i);
-                    close = true;
+                    if master {
+                        self.say("Dừng PLC trước khi thêm hoặc xóa trục");
+                    } else {
+                        self.remove(*i);
+                        close = true;
+                    }
                 }
             }
         });
@@ -1284,4 +1291,251 @@ fn axis_card(ui: &mut Ui, v: &View, selected: bool) -> egui::Response {
         p.text(pos2(t.right() + 5.0, r.bottom() - 2.0), Align2::LEFT_BOTTOM, unit, small.clone(), c.ink2);
     }
     response
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::esc::tests::{Plc, node};
+
+    /// The real window without a screen: `frame` draws it, `click` uses the mouse.
+    struct Window {
+        app: App,
+        ctx: egui::Context,
+        plc: Plc,
+        time: f64,
+        texts: Vec<(String, Rect)>,
+    }
+
+    impl Window {
+        fn open(f: Function) -> Window {
+            let mut cfg = Config::default();
+            while f == Function::Single && cfg.single.axes.len() < 2 {
+                cfg.single.push(AxisConfig { name: cfg.single.free_name(), ..Default::default() });
+            }
+            for setup in [&mut cfg.single, &mut cfg.interpolation, &mut cfg.robot] {
+                setup.axes.iter_mut().for_each(|a| a.start_position_mm = 100.0);
+            }
+            let ctx = egui::Context::default();
+            style(&ctx);
+            let work = cfg.setup(f).clone();
+            let app = App {
+                saved: cfg.clone(),
+                saved_at: Instant::now(),
+                lock: Err(()), // never writes the settings
+                path: PathBuf::new(),
+                function: Some(f),
+                bus: Arc::new(Mutex::new(Bus::open(f, &work))),
+                work,
+                engine: None,
+                trace: group::Trace::default(),
+                jogging: None,
+                dialog: None,
+                notice: None,
+                testing: None,
+                cfg,
+            };
+            let mut w = Window { app, ctx, plc: Plc::new(), time: 0.0, texts: Vec::new() };
+            w.frame(vec![]);
+            w.frame(vec![]);
+            w
+        }
+
+        fn frame(&mut self, events: Vec<egui::Event>) {
+            fn texts(s: &egui::Shape, clip: Rect, out: &mut Vec<(String, Rect)>) {
+                match s {
+                    egui::Shape::Vec(l) => l.iter().for_each(|s| texts(s, clip, out)),
+                    egui::Shape::Text(t) if clip.contains(t.visual_bounding_rect().center()) => out.push((t.galley.text().into(), t.visual_bounding_rect())),
+                    _ => {}
+                }
+            }
+            self.time += 0.02;
+            let input = egui::RawInput {
+                screen_rect: Some(Rect::from_min_size(pos2(0.0, 0.0), vec2(1100.0, 2000.0))),
+                time: Some(self.time),
+                events,
+                ..Default::default()
+            };
+            let app = &mut self.app;
+            let mut frame = eframe::Frame::_new_kittest();
+            let out = self.ctx.run_ui(input, |ui| eframe::App::ui(app, ui, &mut frame));
+            self.texts.clear();
+            out.shapes.iter().for_each(|s| texts(&s.shape, s.clip_rect, &mut self.texts));
+            out.drop_without_applying_deltas();
+        }
+
+        fn click(&mut self, at: egui::Pos2) {
+            let button = |pressed| egui::Event::PointerButton { pos: at, button: egui::PointerButton::Primary, pressed, modifiers: Default::default() };
+            self.frame(vec![egui::Event::PointerMoved(at)]);
+            self.frame(vec![button(true)]);
+            self.frame(vec![button(false)]);
+            self.frame(vec![]);
+        }
+
+        fn press(&mut self, text: &str) {
+            let Some((_, r)) = self.texts.iter().rev().find(|t| t.0 == text) else { panic!("no {text}: {:?}", self.texts) };
+            self.click(r.center());
+        }
+
+        /// The network with a running program, for the first `n` slaves.
+        fn plc_runs(&mut self, n: usize) {
+            let mut b = self.app.bus.lock();
+            for i in 0..n {
+                node(&mut b, i).start(self.plc.t);
+            }
+            self.plc.run(&mut b, 0.5);
+            b.last_frame = Some(Instant::now() + Duration::from_secs(3600));
+        }
+    }
+
+    const FUNCTIONS: [Function; 5] = [Function::Single, Function::Pair, Function::Robot, Function::Arm, Function::Pallet];
+
+    /// Presses everything on the right side of the window except the simulated faults.
+    #[test]
+    fn no_button_moves_or_powers_a_drive_that_is_in_op() {
+        for f in FUNCTIONS {
+            for part in [false, true] {
+                let mut w = Window::open(f);
+                let all = w.app.bus.lock().len();
+                let op = if part { 1 } else { all };
+                w.plc_runs(op);
+                w.frame(vec![]);
+                let state = |w: &Window| w.app.bus.lock().slaves.iter().take(op).map(|s| (s.state, s.device.is_manual(), s.device.power, s.device.pos)).collect::<Vec<_>>();
+                let before = state(&w);
+                assert!(before.iter().all(|s| (s.0, s.1, s.2) == (esc::AL_OP, false, Power::Enabled)));
+                let mut pressed = Vec::new();
+                for round in 0..2 {
+                    let list: Vec<_> = w.texts.iter().filter(|t| t.1.left() > 1100.0 - 370.0).cloned().collect();
+                    for (text, r) in list {
+                        let fault = ["Lỗi drive", "Đứt cáp", "Kẹt", "LS", "Touch"].iter().any(|x| text.starts_with(x));
+                        if fault || round == 1 && pressed.contains(&text) {
+                            continue;
+                        }
+                        w.click(r.center());
+                        w.app.dialog = None;
+                        {
+                            let mut b = w.app.bus.lock();
+                            w.plc.run(&mut b, 0.05);
+                        }
+                        assert_eq!(state(&w), before, "{f:?}, only one in OP: {part}: {text}");
+                        pressed.push(text);
+                    }
+                    w.frame(vec![]);
+                }
+                assert!(pressed.len() > 12, "{f:?}: {pressed:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn the_window_gets_the_drives_when_the_plc_has_gone() {
+        for f in FUNCTIONS {
+            let mut w = Window::open(f);
+            let all = w.app.bus.lock().len();
+            w.plc_runs(all);
+            w.plc.silence(&mut w.app.bus.lock(), 0.5);
+            w.app.bus.lock().last_frame = None;
+            w.frame(vec![]);
+            w.frame(vec![]);
+            if f != Function::Pallet {
+                w.press("Chạy tay");
+            }
+            w.press("Xóa lỗi");
+            if f == Function::Pallet {
+                // Each axis is reset and powered on its own there.
+                w.app.bus.lock().slaves.iter_mut().for_each(|s| s.device.reset_fault());
+            }
+            w.press("Cấp nguồn");
+            let b = w.app.bus.lock();
+            let n = b.group.as_ref().map_or(if f == Function::Single { 1 } else { 3 }, |g| g.device.axes.len());
+            assert!(b.slaves.iter().take(n).all(|s| s.device.is_manual() && s.device.power == Power::Enabled), "{f:?}: {:?}", b.slaves.iter().map(|s| (s.state, s.device.is_manual(), s.device.power)).collect::<Vec<_>>());
+        }
+    }
+
+    /// The buttons that open these dialogs are locked while a PLC runs, but the
+    /// PLC can come while one is open.
+    #[test]
+    fn an_open_dialog_does_not_take_a_slave_from_the_plc() {
+        for f in [Function::Single, Function::Pair, Function::Robot, Function::Arm] {
+            for (dialog, confirm) in [
+                (Dialog::Edit { axis: Some(0), cfg: Config::default().setup(f).axes[0].clone(), error: String::new() }, "Lưu"),
+                (Dialog::Edit { axis: None, cfg: AxisConfig { name: "mới".into(), ..Default::default() }, error: String::new() }, "Thêm"),
+                (Dialog::Remove(0), "Xóa"),
+            ] {
+                if matches!(f, Function::Robot | Function::Arm) && confirm != "Lưu" {
+                    continue;
+                }
+                let mut w = Window::open(f);
+                let all = w.app.bus.lock().len();
+                w.app.dialog = Some(dialog);
+                w.plc_runs(all);
+                w.frame(vec![]);
+                w.frame(vec![]);
+                w.press(confirm);
+                {
+                    let b = w.app.bus.lock();
+                    assert_eq!(b.len(), all, "{f:?} {confirm}");
+                    assert!(b.slaves.iter().all(|s| s.state == esc::AL_OP), "{f:?} {confirm}");
+                }
+                // The entries are kept, and count once the PLC has stopped.
+                w.app.bus.lock().last_frame = None;
+                assert!(w.app.dialog.is_some(), "{f:?} {confirm}");
+                w.frame(vec![]);
+                w.press(confirm);
+                assert!(w.app.dialog.is_none(), "{f:?} {confirm}");
+            }
+        }
+    }
+
+    /// A jog that began by hand ends when the PLC comes. The PLC must not get it
+    /// just because the mouse button is still down when the drive has power again.
+    #[test]
+    fn a_jog_held_through_the_hand_over_does_not_reach_the_plc() {
+        for (f, text) in [(Function::Single, "+  Giữ để tiến"), (Function::Arm, "+"), (Function::Pallet, "+  Giữ để tiến")] {
+            for start_in_op in [false, true] {
+                let mut w = Window::open(f);
+                let all = w.app.bus.lock().len();
+                if start_in_op {
+                    w.plc_runs(all);
+                } else {
+                    w.app.bus.lock().pallet.iter_mut().for_each(|s| s.device.set_auto(false));
+                    w.app.bus.lock().slaves.iter_mut().for_each(|s| {
+                        s.device.set_manual(true);
+                        s.device.manual_power(true);
+                    });
+                }
+                w.frame(vec![]);
+                w.frame(vec![]);
+                let find = |w: &Window| w.texts.iter().find(|t| t.0 == text).unwrap().1.center();
+                let at = find(&w);
+                let button = |pos, pressed| egui::Event::PointerButton { pos, button: egui::PointerButton::Primary, pressed, modifiers: Default::default() };
+                let seen = |w: &Window| w.app.bus.lock().slaves[0].device.is_pressed(Button::JogPos);
+                w.frame(vec![egui::Event::PointerMoved(at)]);
+                w.frame(vec![button(at, true)]);
+                w.frame(vec![]);
+                assert_eq!(w.app.jogging, Some(0), "{f:?}");
+                assert_eq!(seen(&w), start_in_op, "{f:?}");
+                // Cold start, or a warm reset of the PLC that already has the jog.
+                w.plc.silence(&mut w.app.bus.lock(), 0.5);
+                w.frame(vec![]);
+                for i in 0..all {
+                    node(&mut w.app.bus.lock(), i).start(w.plc.t);
+                }
+                w.frame(vec![]);
+                w.plc.run(&mut w.app.bus.lock(), 0.5);
+                for _ in 0..5 {
+                    w.frame(vec![]);
+                    assert!(!seen(&w), "{f:?}, first press in OP: {start_in_op}");
+                }
+                w.frame(vec![button(at, false)]);
+                let at = find(&w); // the view of the PLC has other lines above it
+                w.frame(vec![egui::Event::PointerMoved(at)]);
+                w.frame(vec![button(at, true)]);
+                w.frame(vec![]);
+                assert!(seen(&w), "{f:?}: a new press counts");
+                w.frame(vec![button(at, false)]);
+                assert!(!seen(&w), "{f:?}");
+            }
+        }
+    }
 }

@@ -466,6 +466,8 @@ pub struct Faults {
 pub const ERR_ESTOP: u16 = 1;
 pub const ERR_CRASH: u16 = 2;
 pub const ERR_AXIS: u16 = 3;
+/// Only the PLC reports this; the built-in program does not need the network.
+pub const ERR_IO: u16 = 4;
 pub const ERR_TURN: u16 = 10;
 pub const ERR_ROW: u16 = 20;
 pub const ERR_LAYER: u16 = 30;
@@ -477,6 +479,7 @@ pub fn error_text(code: u16) -> &'static str {
         ERR_ESTOP => "Dừng khẩn cấp",
         ERR_CRASH => "Máy bị va chạm",
         ERR_AXIS => "Một trục servo chưa sẵn sàng hoặc báo lỗi",
+        ERR_IO => "Mất kết nối với một module I/O. Nối lại cáp rồi bấm Xóa lỗi.",
         ERR_TURN => "Quá thời gian ở trạm xoay bao",
         ERR_ROW => "Quá thời gian ở trạm xếp hàng và đẩy",
         ERR_LAYER => "Quá thời gian ở trạm thả lớp",

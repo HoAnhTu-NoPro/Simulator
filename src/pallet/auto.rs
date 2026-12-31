@@ -210,14 +210,15 @@ impl Auto {
             0 => {
                 self.turn_t = 0.0;
                 self.turn_goal = 0.0;
-                if on(In::BagTurn) {
-                    self.turn_to(if self.bag_row().1 { 10 } else { 40 });
-                } else if on(In::BagRowIn) {
-                    // It slipped past the clamp unseen. A bag that needs no turn may go on.
+                if on(In::BagRowIn) {
+                    // It slipped past the clamp unseen. A bag that needs no turn may go on,
+                    // but not before the row belt takes it.
                     if !self.bag_row().1 {
-                        self.turn_to(50);
+                        self.turn_to(40);
                     }
                     self.stop_with(ERR_TURN);
+                } else if on(In::BagTurn) {
+                    self.turn_to(if self.bag_row().1 { 10 } else { 40 });
                 }
             }
             10 => {
@@ -237,8 +238,13 @@ impl Auto {
                     self.turn_t = 0.0;
                 }
                 if self.arrived(axes, TURN, 90.0) {
-                    self.clamp = false;
-                    self.turn_to(30);
+                    if on(In::BagTurn) {
+                        // A turned bag is too short to reach the eye: the clamp missed it.
+                        self.stop_with(ERR_TURN);
+                    } else {
+                        self.clamp = false;
+                        self.turn_to(30);
+                    }
                 }
             }
             30 => {
@@ -600,7 +606,13 @@ mod tests {
         pos: [f64; 3],
         vel: [f64; 3],
         acc: [f64; 3],
-        ready: bool,
+        ready: [bool; 3],
+        /// Axes that have power but do not move.
+        stuck: [bool; 3],
+        /// The cable in front of the last module is cut: the program keeps the last
+        /// inputs of the pallet station, and its outputs are off.
+        cut: bool,
+        seen: Bits,
         out: Bits,
         goals: [Option<Goal>; 3],
         t: f64,
@@ -610,7 +622,7 @@ mod tests {
 
     impl Rig {
         fn new(r: Recipe) -> Rig {
-            Rig { m: Machine::new(), a: Auto::new(), r, pos: [0.0; 3], vel: [0.0; 3], acc: [1e3; 3], ready: true, out: Bits(0), goals: [None; 3], t: 0.0, wire: vec![] }
+            Rig { m: Machine::new(), a: Auto::new(), r, pos: [0.0; 3], vel: [0.0; 3], acc: [1e3; 3], ready: [true; 3], stuck: [false; 3], cut: false, seen: Bits(0), out: Bits(0), goals: [None; 3], t: 0.0, wire: vec![] }
         }
         fn started(r: Recipe) -> Rig {
             let mut g = Rig::new(r);
@@ -623,10 +635,14 @@ mod tests {
             if let Some(w) = self.wire.first() {
                 (inp, _) = *w;
             }
+            if self.cut {
+                MODULES[2].inputs.iter().for_each(|i| inp.set(*i as u8, self.seen.input(*i)));
+            }
+            self.seen = inp;
             if let Some(b) = button {
                 inp.set(b as u8, true);
             }
-            let axes = std::array::from_fn(|i| Axis { pos: self.pos[i], ready: self.ready, moving: self.vel[i].abs() > 0.5 });
+            let axes = std::array::from_fn(|i| Axis { pos: self.pos[i], ready: self.ready[i], moving: self.vel[i].abs() > 0.5 });
             (self.out, self.goals) = self.a.step(DT, inp, axes, &self.r);
             for i in 0..3 {
                 let (goal, vmax, acc) = self.goals[i].map_or((None, 0.0, self.acc[i]), |g| (Some(g.pos), g.vel, g.acc));
@@ -634,12 +650,18 @@ mod tests {
                 let d = goal.map_or(0.0, |g| g - self.pos[i]);
                 let want = d.signum() * vmax.min((1.9 * acc * d.abs()).sqrt()).min(d.abs() / DT);
                 self.vel[i] += (want - self.vel[i]).clamp(-acc * DT, acc * DT);
+                if self.stuck[i] {
+                    self.vel[i] = 0.0;
+                }
                 self.pos[i] += self.vel[i] * DT;
                 if goal.is_some() && d.abs() < 0.05 {
                     self.vel[i] = 0.0;
                 }
             }
             let mut act = self.out;
+            if self.cut {
+                MODULES[2].outputs.iter().for_each(|o| act.set(*o as u8, false));
+            }
             if !self.wire.is_empty() {
                 act = self.wire.remove(0).1;
                 self.wire.push((self.m.inputs(), self.out));
@@ -689,6 +711,11 @@ mod tests {
             let far_row = layer.iter().min_by(|a, b| a.at[1].total_cmp(&b.at[1])).unwrap();
             assert_eq!(far_row.angle == 90.0, rows(n)[0].1, "layer {n}");
         }
+    }
+
+    /// The pallet that left the hoist last.
+    fn newest(m: &Machine) -> &Pallet {
+        m.pallets.iter().filter(|p| p.x > HOIST_X + 700.0).min_by(|a, b| a.x.total_cmp(&b.x)).unwrap()
     }
 
     fn quick() -> Recipe {
@@ -814,13 +841,145 @@ mod tests {
             g.press(In::Reset);
             g.press(In::Start);
             g.run(1.0);
-            g.ready = false;
+            g.ready = [false; 3];
             g.run(0.1);
             assert_eq!(g.a.status.error, ERR_AXIS);
-            g.ready = true;
+            g.ready = [true; 3];
             g.press(In::Reset);
             g.press(In::Start);
             g.until(120.0, |g| g.a.status.pallets == 1);
+        }
+    }
+
+    /// Each fault comes when a station enters a step for the first time. The machine
+    /// stops without a crash, and Reset and Start take it on to sound pallets.
+    #[test]
+    fn every_fault_at_every_step() {
+        type Set = fn(&mut Rig, bool);
+        let table: [(&str, Set, f64, &[u16]); 12] = [
+            ("emergency stop", |g, on| g.m.faults.estop = on, 1.0, &[ERR_ESTOP]),
+            ("no bags", |g, on| g.m.faults.no_bags = on, 1.0, &[]),
+            ("bag jam", |g, on| g.m.faults.bag_jam = on, 12.0, &[ERR_TURN]),
+            ("no air", |g, on| g.m.faults.no_air = on, 12.0, &[ERR_TURN, ERR_ROW, ERR_LAYER]),
+            ("no air for a moment", |g, on| g.m.faults.no_air = on, 0.3, &[]),
+            ("turn drive", |g, on| g.ready[TURN] = !on, 1.0, &[ERR_AXIS]),
+            ("push drive", |g, on| g.ready[PUSH] = !on, 1.0, &[ERR_AXIS]),
+            ("hoist drive", |g, on| g.ready[HOIST] = !on, 1.0, &[ERR_AXIS]),
+            ("turn axis stuck", |g, on| g.stuck[TURN] = on, 12.0, &[ERR_TURN]),
+            ("push axis stuck", |g, on| g.stuck[PUSH] = on, 12.0, &[ERR_ROW]),
+            ("hoist stuck", |g, on| g.stuck[HOIST] = on, 12.0, &[ERR_LAYER, ERR_PALLET]),
+            ("cable of the pallet station", |g, on| g.cut = on, 12.0, &[ERR_PALLET]),
+        ];
+        for (name, set, hold, codes) in table {
+            let mut g = Rig::started(Recipe { layers: 2, forklift: false, ..quick() });
+            let mut steps = Vec::new();
+            let mut errors = Vec::new();
+            let mut done = 0;
+            while steps.len() < 27 && done < 8 {
+                g.step(None);
+                assert_eq!(g.m.crash, None, "{name}");
+                if g.a.status.error != 0 {
+                    // The time was nearly up when the fault went away.
+                    assert!(codes.contains(&g.a.status.error), "{name}: {:?}", g.a.status);
+                    g.press(In::Reset);
+                    g.press(In::Start);
+                }
+                let step = g.a.status.step;
+                let new: Vec<_> = (0..4).map(|i| (i, step[i])).filter(|s| !steps.contains(s)).collect();
+                if !new.is_empty() {
+                    steps.extend(new);
+                    set(&mut g, true);
+                    g.run(hold);
+                    assert_eq!(g.m.crash, None, "{name} at {step:?}");
+                    let e = g.a.status.error;
+                    assert_eq!(g.a.status.running, e == 0);
+                    if e != 0 {
+                        assert!(codes.contains(&e), "{name} at {step:?} gives {e}");
+                        assert!(g.goals == [None; 3] && !g.out.output(Out::Outfeed) && g.out.output(Out::LampRed));
+                        errors.push(e);
+                    }
+                    set(&mut g, false);
+                    g.run(0.1);
+                    if g.a.status.error != 0 {
+                        g.press(In::Reset);
+                        g.press(In::Start);
+                    }
+                }
+                if g.a.status.pallets > done {
+                    done = g.a.status.pallets;
+                    check_stack(newest(&g.m), 2, 90.0);
+                    g.m.take_pallet();
+                }
+            }
+            println!("{name}: {} steps, errors {errors:?}", steps.len());
+            assert!(steps.len() >= 22 && done >= 1, "{name}: {steps:?}");
+            assert!(codes.iter().all(|c| errors.contains(c)), "{name}: {errors:?}");
+        }
+    }
+
+    /// The eye at the clamp fails and is repaired. A bag that needed no turn waits
+    /// until the row belt takes it, even if the pusher was down. One that slipped
+    /// past unturned keeps the machine from running until it is emptied.
+    #[test]
+    fn a_dead_eye_at_every_step() {
+        let mut at = Rig::started(Recipe { layers: 2, ..quick() });
+        let mut steps = Vec::new();
+        let mut row = 0;
+        let mut good = 0;
+        let mut pushing = 0;
+        while at.a.status.pallets < 1 {
+            at.step(None);
+            let step = at.a.status.step;
+            let new = (0..4).any(|i| !steps.contains(&(i, step[i])));
+            if !new && row == step[1] {
+                continue;
+            }
+            row = step[1];
+            steps.extend((0..4).map(|i| (i, step[i])));
+            let mut g = at.clone();
+            g.m.faults.eye_dead = true;
+            while g.a.status.error == 0 {
+                g.step(None);
+            }
+            assert_eq!((g.a.status.error, g.m.crash), (ERR_TURN, None), "at {step:?}");
+            let straight = !g.a.bag_row().1;
+            pushing += (straight && [20, 30, 40].contains(&g.a.status.step[1])) as u32;
+            g.m.faults.eye_dead = false;
+            g.press(In::Reset);
+            g.press(In::Start);
+            if straight {
+                good += 1;
+            } else {
+                for _ in 0..3 {
+                    g.run(20.0);
+                    assert_eq!((g.a.status.error, g.m.crash), (ERR_TURN, None), "at {step:?}");
+                    g.press(In::Reset);
+                    g.press(In::Start);
+                }
+                g.m.clear();
+                g.run(0.02);
+                g.press(In::Reset);
+                g.press(In::Start);
+            }
+            let done = g.a.status.pallets;
+            g.until(200.0, |g| g.a.status.pallets == done + 1);
+            check_stack(newest(&g.m), 2, 90.0);
+        }
+        println!("{good} went on at once, {pushing} of them while the pusher was down");
+        assert!(good >= 5 && pushing >= 3);
+    }
+
+    /// The ends of all ranges that `Recipe::check` allows.
+    #[test]
+    fn the_limits_of_the_recipe() {
+        let slow = Recipe { belt_vel: 50.0, turn_vel: 5.0, turn_acc: 10.0, push_vel: 10.0, push_acc: 10.0, hoist_vel: 5.0, hoist_acc: 10.0, bag_interval: 60.0, ..Recipe::default() };
+        let fast = Recipe { belt_vel: 1000.0, turn_vel: 360.0, turn_acc: 2500.0, push_vel: 2000.0, push_acc: 8000.0, hoist_vel: 800.0, hoist_acc: 1800.0, bag_interval: 0.5, ..Recipe::default() };
+        for (r, layers, bag_height) in [(&slow, 1, 60.0), (&slow, 1, 170.0), (&fast, 1, 60.0), (&fast, 10, 60.0), (&fast, 10, 170.0)] {
+            let r = Recipe { layers, bag_height, ..r.clone() };
+            r.check().unwrap();
+            let mut g = Rig::started(r);
+            g.until(20_000.0, |g| g.a.status.pallets == 1);
+            check_stack(g.m.pallets.iter().max_by(|a, b| a.x.total_cmp(&b.x)).unwrap(), layers, bag_height);
         }
     }
 
@@ -920,5 +1079,54 @@ mod tests {
             assert!(p.device.machine.crash.is_none() && s.error == 0 && t < 180.0, "{t:.2} s: {s:?} {:?}", p.device.machine.crash);
         }
         check_stack(&p.device.machine.pallets[0], 3, 90.0);
+    }
+
+    /// Faults of the real drives in every step, cleared with the buttons of the window.
+    #[test]
+    fn faults_of_the_real_drives() {
+        for axis in 0..3 {
+            let mut setup = Config::default().pallet;
+            setup.pallet = Some(Recipe { layers: 2, ..quick() });
+            let mut b = Bus::open(Function::Pallet, &setup);
+            let mut p = b.pallet.take().unwrap();
+            let mut t = 0.0;
+            let mut run = |b: &mut Bus, p: &mut Station, time: f64| {
+                for _ in 0..(time / 0.01).round() as usize {
+                    t += 0.01;
+                    p.run(b.slaves.iter_mut().map(|s| &mut s.device).collect(), t);
+                    b.slaves.iter_mut().for_each(|s| s.device.advance(t));
+                }
+                assert!(t < 400.0, "stuck in {:?}", p.status());
+            };
+            let p = &mut p.device;
+            run(&mut b, p, 0.1);
+            p.click(In::Start);
+            let mut steps = Vec::new();
+            while steps.len() < 27 && p.status().pallets < 3 {
+                run(&mut b, p, 0.01);
+                let s = p.status();
+                assert_eq!((p.machine.crash, s.error), (None, 0), "{s:?}");
+                let new: Vec<_> = (0..4).map(|i| (i, s.step[i])).filter(|s| !steps.contains(s)).collect();
+                if new.is_empty() || !s.running {
+                    continue;
+                }
+                steps.extend(new);
+                b.slaves[axis].device.set_fault(crate::drive::ERR_USER);
+                run(&mut b, p, 1.0);
+                assert_eq!((p.status().error, p.status().running, p.machine.crash), (ERR_AXIS, false, None), "{s:?}");
+                p.click(In::Reset);
+                run(&mut b, p, 0.3);
+                p.click(In::Start);
+                run(&mut b, p, 0.05);
+                assert!(p.status().running, "{s:?}");
+            }
+            println!("axis {axis}: {} steps", steps.len());
+            assert!(steps.len() >= 25);
+            while p.status().pallets < 3 {
+                run(&mut b, p, 0.1);
+                assert_eq!((p.machine.crash, p.status().error), (None, 0));
+            }
+            check_stack(newest(&p.machine), 2, 90.0);
+        }
     }
 }

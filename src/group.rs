@@ -209,6 +209,7 @@ impl Group {
     }
 
     fn forget_plc(&mut self) {
+        self.outcome = None;
         self.buttons = Buttons::default();
         for e in sii::GROUP_RX {
             self.od.set(e.key(), 0);
@@ -257,7 +258,6 @@ impl Device for Group {
         self.t = self.t.max(t);
     }
     fn enter_op(&mut self) {
-        self.outcome = None;
         self.forget_plc();
     }
     fn leave_op(&mut self) {

@@ -13,6 +13,8 @@ VAR
     bChayCu     : BOOL;
     tTruoc, tNay : TIME;
     bLanDau     : BOOL := TRUE;
+    bTuOk       : BOOL;                             (* tủ điều khiển ở OP *)
+    fTgTu       : LREAL;                            (* s, từ lần gọi lại tủ gần nhất *)
     i           : INT;
 END_VAR
 
@@ -35,6 +37,24 @@ fbMay.bDangChay[3] := ABS(Truc_Nang.fActVelocity) > 0.5;
 fbMay.bSanSang[1] := GVL_Pallet.stTrangThaiXoay.bPowered AND NOT GVL_Pallet.stTrangThaiXoay.bError;
 fbMay.bSanSang[2] := GVL_Pallet.stTrangThaiDay.bPowered AND NOT GVL_Pallet.stTrangThaiDay.bError;
 fbMay.bSanSang[3] := GVL_Pallet.stTrangThaiNang.bPowered AND NOT GVL_Pallet.stTrangThaiNang.bError;
+
+(* Module mất kết nối thì máy dừng ngay với lỗi 4. Sau khi cáp nối lại, module dừng ở Safe-Op;
+   nút Xóa lỗi đưa module và trục về OP. Tủ điều khiển chỉ có nút và đèn nên được gọi lại mỗi giây. *)
+fbMay.bIoOk := IO_CapBao.wState = ETC_SLAVE_STATE.ETC_SLAVE_OPERATIONAL
+    AND IO_XepLop.wState = ETC_SLAVE_STATE.ETC_SLAVE_OPERATIONAL
+    AND IO_Pallet.wState = ETC_SLAVE_STATE.ETC_SLAVE_OPERATIONAL;
+IO_CapBao.xSetOperational := GVL_Pallet.stVao.bReset AND IO_CapBao.wState <> ETC_SLAVE_STATE.ETC_SLAVE_OPERATIONAL;
+IO_XepLop.xSetOperational := GVL_Pallet.stVao.bReset AND IO_XepLop.wState <> ETC_SLAVE_STATE.ETC_SLAVE_OPERATIONAL;
+IO_Pallet.xSetOperational := GVL_Pallet.stVao.bReset AND IO_Pallet.wState <> ETC_SLAVE_STATE.ETC_SLAVE_OPERATIONAL;
+AxisSim_Xoay.xSetOperational := GVL_Pallet.stVao.bReset AND AxisSim_Xoay.wState <> ETC_SLAVE_STATE.ETC_SLAVE_OPERATIONAL;
+AxisSim_Day.xSetOperational := GVL_Pallet.stVao.bReset AND AxisSim_Day.wState <> ETC_SLAVE_STATE.ETC_SLAVE_OPERATIONAL;
+AxisSim_Nang.xSetOperational := GVL_Pallet.stVao.bReset AND AxisSim_Nang.wState <> ETC_SLAVE_STATE.ETC_SLAVE_OPERATIONAL;
+bTuOk := AxisSim_Tu.wState = ETC_SLAVE_STATE.ETC_SLAVE_OPERATIONAL;
+fTgTu := fTgTu + fbMay.fDt;
+AxisSim_Tu.xSetOperational := NOT bTuOk AND fTgTu >= 1;
+IF bTuOk OR fTgTu >= 1.1 THEN
+    fTgTu := 0;
+END_IF
 
 fbMay(stVao := GVL_Pallet.stVao, stCongThuc := GVL_Pallet.stCongThuc,
       stRa => GVL_Pallet.stRa, stTrangThai => GVL_Pallet.stTrangThai);

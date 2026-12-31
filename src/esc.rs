@@ -76,6 +76,8 @@ pub struct Bus {
     start: Instant,
     pub frames: u64,
     pub last_frame: Option<Instant>,
+    /// A PLC has at least one slave in OP.
+    plc: bool,
     /// Our own answers that no slave touched.
     sent: HashMap<Vec<u8>, Instant>,
     next_sample: f64,
@@ -92,6 +94,7 @@ impl Bus {
             start: Instant::now(),
             frames: 0,
             last_frame: None,
+            plc: false,
             sent: HashMap::new(),
             next_sample: 0.0,
         };
@@ -215,6 +218,15 @@ impl Bus {
         if sample {
             self.next_sample = (self.next_sample + SAMPLE_S).max(t - SAMPLE_S);
         }
+        // The slaves reach OP one after the other. In a machine of several axes the
+        // ones that still wait must not go on without the others.
+        let drives = self.slaves.iter().map(|s| s.state);
+        let others = self.group.iter().map(|s| s.state).chain(self.pallet.iter().map(|s| s.state)).chain(self.remotes.iter().map(|s| s.state));
+        let plc = drives.chain(others).any(|s| s == AL_OP);
+        if plc && !self.plc && (self.group.is_some() || self.pallet.is_some()) {
+            self.slaves.iter_mut().for_each(|s| s.device.manual_stop());
+        }
+        self.plc = plc;
         if let Some((p, drives)) = self.group_parts() {
             p.advance_run(drives, t);
         }
@@ -230,7 +242,7 @@ impl Bus {
                 r.device.drive(&mut out);
             }
             p.device.remote = out;
-            p.device.hold(self.slaves.iter().any(|s| s.state == AL_OP) || self.remotes.iter().any(|r| r.state == AL_OP));
+            p.device.hold(plc);
             p.device.run(self.slaves.iter_mut().map(|s| &mut s.device).collect(), t);
             let inputs = p.device.inputs();
             self.remotes.iter_mut().for_each(|r| r.device.sense(inputs));
@@ -889,8 +901,10 @@ impl<D: Device> Slave<D> {
 }
 
 #[cfg(test)]
-mod tests {
+pub mod tests {
     use super::*;
+    use crate::drive::{MODE_CSP, Power};
+    use crate::pallet::{In, Out, Source};
 
     fn frame(c: u8, adp: u16) -> Vec<u8> {
         let mut f = vec![0; 60];
@@ -1106,11 +1120,18 @@ mod tests {
     }
 
     fn to_op<D: Device>(s: &mut Slave<D>, t: f64) {
+        bring_up(s, 0x24, t);
+    }
+
+    /// Like a master that starts its network: from INIT to OP with an error
+    /// acknowledge. `ctrl` 0x64 is the ESI's setting, with the watchdog.
+    pub fn bring_up<D: Device>(s: &mut Slave<D>, ctrl: u8, t: f64) {
+        s.write(0x120, &[AL_INIT | 0x10, 0], t);
         let size = |l: &[sii::Pdo]| (l.iter().flat_map(|p| p.3).map(|e| e.bits as usize).sum::<usize>() / 8) as u16;
         let kind = s.device.kind();
         for (i, (start, len)) in [(0x1000u16, 128), (0x1080, 128), (0x1100, size(kind.rx)), (0x1400, size(kind.tx))].into_iter().enumerate() {
             let mut r = [start.to_le_bytes(), len.to_le_bytes()].concat();
-            r.extend([if i % 2 == 0 { 0x24 } else { 0x20 }, 0, 1, 0]);
+            r.extend([[0x26, 0x22, ctrl, 0x20][i], 0, 1, 0]);
             s.write(0x800 + 8 * i, &r, t);
         }
         for state in [AL_PREOP, AL_SAFEOP, AL_OP] {
@@ -1196,5 +1217,432 @@ mod tests {
         });
         wait(&mut b);
         assert!(b.pallet.as_ref().unwrap().device.source() == Source::Manual);
+    }
+
+    // ---- the hand-over between the PLC, the window and the built-in program ----
+
+    /// A slave of any kind, as a master sees it.
+    pub trait Node {
+        fn start(&mut self, t: f64);
+        fn put(&mut self, a: usize, data: &[u8], t: f64);
+        fn al(&self) -> u8;
+        fn pressed(&self) -> i64;
+        fn outputs_size(&self) -> usize;
+    }
+    impl<D: Device> Node for Slave<D> {
+        fn start(&mut self, t: f64) {
+            bring_up(self, 0x64, t);
+        }
+        fn put(&mut self, a: usize, data: &[u8], t: f64) {
+            self.write(a, data, t);
+        }
+        fn al(&self) -> u8 {
+            self.state
+        }
+        /// The commands of the window as the PLC reads them.
+        fn pressed(&self) -> i64 {
+            let most = if self.device.kind().name == "AXISSIM-PAL" { 3 } else { 8 };
+            (1..=most).map(|i| self.device.live(key(0x2000, i)).unwrap_or(0)).sum()
+        }
+        fn outputs_size(&self) -> usize {
+            byte_len(&self.rx)
+        }
+    }
+
+    /// The slave at place `i` of the chain.
+    pub fn node(b: &mut Bus, i: usize) -> &mut dyn Node {
+        let n = b.slaves.len();
+        if i < n {
+            return &mut b.slaves[i];
+        }
+        match (&mut b.group, &mut b.pallet) {
+            (Some(g), _) if i == n => g,
+            (_, Some(p)) if i == n => p,
+            _ => &mut b.remotes[i - n - 1],
+        }
+    }
+
+    /// A master with a program that powers every drive and moves it slowly.
+    pub struct Plc {
+        pub t: f64,
+        target: Vec<i32>,
+        /// Travel per cycle in mm, while the program moves the axes.
+        step: f64,
+        back: bool,
+    }
+
+    impl Plc {
+        pub fn new() -> Plc {
+            Plc { t: 0.0, target: vec![0; 16], step: 0.0, back: false }
+        }
+
+        /// Lets time pass without any frame.
+        pub fn silence(&mut self, b: &mut Bus, seconds: f64) {
+            for _ in 0..(seconds / 0.004) as usize {
+                self.t += 0.004;
+                b.advance(self.t);
+                rules(b);
+            }
+        }
+
+        /// Runs the program; the cable decides which slaves get their outputs.
+        pub fn run(&mut self, b: &mut Bus, seconds: f64) {
+            for _ in 0..(seconds / 0.004) as usize {
+                self.t += 0.004;
+                for i in (0..b.online).filter(|i| *i >= b.slaves.len()).collect::<Vec<_>>() {
+                    let size = node(b, i).outputs_size();
+                    node(b, i).put(0x1100, &vec![0; size], self.t);
+                }
+                let (online, step) = (b.online, self.step);
+                for (s, target) in b.slaves.iter_mut().zip(&mut self.target).take(online) {
+                    let cw: u16 = match s.device.power {
+                        Power::Fault => 0x80 * ((self.t * 50.0) as u16 % 2),
+                        Power::Off => 6,
+                        Power::Ready => 7,
+                        _ => 15,
+                    };
+                    if s.device.power == Power::Enabled && s.state == AL_OP {
+                        *target += (s.device.cfg.counts_per_mm * step) as i32;
+                    } else {
+                        *target = i32::from_le_bytes(s.device.read(0x606400).unwrap().try_into().unwrap());
+                    }
+                    let mut out = [0; 20];
+                    put(&mut out, 0, &cw.to_le_bytes());
+                    out[2] = MODE_CSP as u8;
+                    put(&mut out, 4, &target.to_le_bytes());
+                    s.write(0x1100, &out, self.t);
+                }
+                b.advance(self.t);
+                rules(b);
+            }
+        }
+    }
+
+    /// What must hold at any moment.
+    fn rules(b: &Bus) {
+        for (i, s) in b.slaves.iter().enumerate() {
+            assert!(s.state != AL_OP || !s.device.is_manual(), "drive {i} is in OP, but the PLC does not have it");
+        }
+        if let Some(p) = &b.pallet {
+            let any = p.state == AL_OP || b.slaves.iter().any(|s| s.state == AL_OP) || b.remotes.iter().any(|s| s.state == AL_OP);
+            assert!(!any || p.device.source() == Source::Plc);
+        }
+    }
+
+    const FUNCTIONS: [Function; 5] = [Function::Single, Function::Pair, Function::Robot, Function::Arm, Function::Pallet];
+
+    fn open(f: Function) -> Bus {
+        let mut setup = crate::config::Config::default().setup(f).clone();
+        while f == Function::Single && setup.axes.len() < 3 {
+            setup.push(AxisConfig::default());
+        }
+        for a in setup.axes.iter_mut().filter(|a| !a.rotary && f != Function::Pallet) {
+            a.start_position_mm = 100.0;
+        }
+        Bus::open(f, &setup)
+    }
+
+    /// Something that moves without a PLC: the built-in program of the
+    /// palletizer, a path of the group, or every axis on its own.
+    fn move_by_hand(b: &mut Bus, plc: &mut Plc) {
+        if let Some(p) = &mut b.pallet {
+            p.device.set_auto(true);
+            plc.silence(b, 0.1);
+            b.pallet.as_mut().unwrap().device.click(In::Reset);
+            plc.silence(b, 0.3);
+            b.pallet.as_mut().unwrap().device.click(In::Start);
+            for _ in 0..600 {
+                plc.silence(b, 0.1);
+                if b.slaves[2].device.vel.abs() > 20.0 {
+                    return;
+                }
+            }
+            panic!("the built-in program does not move the hoist");
+        }
+        for s in &mut b.slaves {
+            s.device.set_manual(true);
+            s.device.reset_fault();
+            s.device.manual_power(true);
+        }
+        plc.silence(b, 0.1);
+        let set = |b: &Bus| b.slaves.iter().map(|s| s.device.setpoint() + 60.0 * if s.device.pos > 300.0 { -1.0 } else { 1.0 }).collect::<Vec<_>>();
+        match b.slaves.len() {
+            _ if b.group.is_none() => b.slaves.iter_mut().for_each(|s| s.device.manual_shuttle(0.0, 500.0, 0.0, 50.0, 500.0).unwrap()),
+            6 => {
+                let to = [30.0, 20.0, 10.0, 0.0, 60.0, 0.0];
+                b.start_arm(&Arm::default(), Move::Joints(to), 1.0, 1.0, [5.0, 300.0], 0.0).unwrap();
+            }
+            n => {
+                let to = set(b);
+                b.start_path(Shape::Line { to: [to[0], to[1], if n > 2 { to[2] } else { 0.0 }] }, 20.0, 500.0, 0.0).unwrap();
+            }
+        }
+        plc.silence(b, 0.5);
+        assert!(b.slaves.iter().any(|s| s.device.vel.abs() > 1.0), "nothing moves");
+    }
+
+    fn at_rest(b: &Bus, what: &str) {
+        for (i, s) in b.slaves.iter().enumerate() {
+            assert!(s.device.vel.abs() < 0.01, "{what}: axis {i} moves at {}", s.device.vel);
+        }
+    }
+
+    /// Slaves reach OP in many orders, with and without a pause.
+    fn orders(n: usize) -> Vec<Vec<usize>> {
+        let all: Vec<usize> = (0..n).collect();
+        let mut l = vec![all.clone(), all.iter().rev().copied().collect()];
+        for i in 1..n {
+            let mut turned = all.clone();
+            turned.rotate_left(i);
+            l.push(turned);
+            let mut first = vec![i];
+            first.extend(all.iter().filter(|k| **k != i));
+            l.push(first);
+        }
+        l
+    }
+
+    /// The PLC must be able to power and move all axes.
+    fn under_control(b: &mut Bus, plc: &mut Plc, what: &str) {
+        plc.run(b, 1.0);
+        plc.step = if plc.back { -0.02 } else { 0.02 };
+        let before: Vec<f64> = b.slaves.iter().map(|s| s.device.pos).collect();
+        plc.run(b, 0.5);
+        let way = plc.step * 125.0;
+        (plc.step, plc.back) = (0.0, !plc.back);
+        for (i, s) in b.slaves.iter().enumerate() {
+            assert_eq!((s.state, s.device.power), (AL_OP, Power::Enabled), "{what}: drive {i}");
+            assert!((s.device.pos - before[i] - way).abs() < 0.2, "{what}: axis {i} went {}", s.device.pos - before[i]);
+        }
+    }
+
+    #[test]
+    fn the_plc_gets_every_slave_in_any_order() {
+        for f in FUNCTIONS {
+            for order in orders(open(f).len()) {
+                for gap in if order[0] == 0 { [0.0, 3.0] } else { [0.0, 0.1] } {
+                    let what = format!("{f:?} {order:?} {gap} s");
+                    let (mut b, mut plc) = (open(f), Plc::new());
+                    // Cold start with the program at rest, or in motion, and a warm reset twice.
+                    for round in 0..4 {
+                        if round % 2 == 1 {
+                            move_by_hand(&mut b, &mut plc);
+                        }
+                        for &i in &order {
+                            node(&mut b, i).start(plc.t);
+                            plc.run(&mut b, gap);
+                        }
+                        under_control(&mut b, &mut plc, &format!("{what}, start {round}"));
+                        let to = [AL_SAFEOP, AL_PREOP, AL_INIT, AL_SAFEOP][round];
+                        for &i in &order {
+                            node(&mut b, i).put(0x120, &[to, 0], plc.t);
+                            plc.run(&mut b, gap);
+                        }
+                        plc.silence(&mut b, 0.5);
+                        at_rest(&b, &what);
+                        assert!(b.pallet.as_ref().is_none_or(|p| p.device.source() == Source::Manual), "{what}");
+                        let there: Vec<f64> = b.slaves.iter().map(|s| s.device.pos).collect();
+                        plc.silence(&mut b, 1.0);
+                        for (s, p) in b.slaves.iter().zip(there) {
+                            assert!(s.device.pos == p && s.device.power == Power::Off && !s.device.is_manual(), "{what}: moved after the PLC left");
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /// All 5040 orders of the palletizer's slaves, each after the built-in
+    /// program has taken the drives again; `rules` checks every cycle.
+    #[test]
+    fn the_program_never_takes_a_drive_back_in_any_order_at_all() {
+        let (mut b, mut plc) = (open(Function::Pallet), Plc::new());
+        let mut order = [0, 1, 2, 3, 4, 5, 6];
+        let (mut c, mut k, mut seen) = ([0; 7], 0, 0);
+        loop {
+            b.pallet.as_mut().unwrap().device.set_auto(true);
+            plc.silence(&mut b, 0.012);
+            assert!(b.slaves.iter().all(|s| s.device.is_manual() && s.device.power == Power::Enabled));
+            for up in [true, false] {
+                for i in order {
+                    if up { node(&mut b, i).start(plc.t) } else { node(&mut b, i).put(0x120, &[AL_PREOP, 0], plc.t) }
+                    plc.run(&mut b, 0.008);
+                }
+            }
+            assert!(b.slaves.iter().all(|s| s.device.power == Power::Off) && b.pallet.as_ref().unwrap().device.source() == Source::Manual, "{order:?}");
+            seen += 1;
+            // The next permutation, after Heap.
+            while k < 7 && c[k] >= k {
+                c[k] = 0;
+                k += 1;
+            }
+            if k == 7 {
+                break;
+            }
+            order.swap(if k % 2 == 0 { 0 } else { c[k] }, k);
+            c[k] += 1;
+            k = 0;
+        }
+        assert_eq!(seen, 5040);
+    }
+
+    #[test]
+    fn a_lost_master_or_a_cut_cable_leaves_the_machine_at_rest() {
+        for f in FUNCTIONS {
+            let n = open(f).len();
+            // Cut in front of each slave; at `n` the cable is whole and the master stops.
+            for cut in 0..=n {
+                let what = format!("{f:?} cut at {cut}");
+                let (mut b, mut plc) = (open(f), Plc::new());
+                for round in 0..3 {
+                    if round == 1 {
+                        move_by_hand(&mut b, &mut plc);
+                    }
+                    for i in 0..n {
+                        node(&mut b, i).start(plc.t);
+                    }
+                    under_control(&mut b, &mut plc, &what);
+                    b.set_online(cut);
+                    if cut == n { plc.silence(&mut b, 1.0) } else { plc.run(&mut b, 1.0) }
+                    for i in 0..n {
+                        let alive = i < cut && cut < n;
+                        assert_eq!(node(&mut b, i).al(), if alive { AL_OP } else { AL_SAFEOP }, "{what}: slave {i}");
+                        if let Some(s) = b.slaves.get(i) {
+                            let want = if alive { (Power::Enabled, 0) } else { (Power::Fault, crate::drive::ERR_COMM) };
+                            assert_eq!((s.device.power, s.device.fault), want, "{what}: drive {i}");
+                            assert!(alive || s.device.vel == 0.0);
+                        }
+                    }
+                    if let Some(p) = &b.pallet {
+                        assert!(cut > 3 || !p.device.outputs().output(Out::LampGreen));
+                    }
+                    b.set_online(n);
+                    plc.silence(&mut b, 1.0);
+                    at_rest(&b, &what);
+                    assert!(b.pallet.as_ref().is_none_or(|p| p.device.source() == Source::Manual), "{what}");
+                }
+            }
+        }
+    }
+
+    /// The axes that the PLC does not have yet must not go on without their
+    /// program, and without a Stop button in the window.
+    #[test]
+    fn the_whole_machine_stops_when_the_plc_takes_the_first_slave() {
+        for f in [Function::Pair, Function::Robot, Function::Arm, Function::Pallet] {
+            for first in 0..open(f).len() {
+                let (mut b, mut plc) = (open(f), Plc::new());
+                move_by_hand(&mut b, &mut plc);
+                node(&mut b, first).start(plc.t);
+                plc.silence(&mut b, 0.09); // shorter than the watchdog
+                plc.run(&mut b, 0.7);
+                let others: Vec<_> = b.slaves.iter().filter(|s| s.state != AL_OP).collect();
+                assert!(others.iter().all(|s| s.device.vel.abs() < 0.01), "{f:?}: slave {first} is in OP, and the others move on");
+            }
+            if f == Function::Pallet {
+                continue;
+            }
+            // The same for a search of the home switch on every axis.
+            let (mut b, mut plc) = (open(f), Plc::new());
+            for s in &mut b.slaves {
+                s.device.set_manual(true);
+                s.device.manual_power(true);
+                s.device.manual_home(17, 20.0, 500.0).unwrap();
+            }
+            plc.silence(&mut b, 0.5);
+            node(&mut b, 0).start(plc.t);
+            plc.run(&mut b, 0.5);
+            assert!(b.slaves.iter().skip(1).all(|s| !s.device.is_homing() && s.device.vel.abs() < 0.01), "{f:?}: homing goes on");
+        }
+    }
+
+    /// The window decides on a picture that is up to a frame old, so the click
+    /// can come after the PLC has taken the drive.
+    #[test]
+    fn the_window_cannot_take_a_drive_that_is_in_op() {
+        for f in FUNCTIONS {
+            let (mut b, mut plc) = (open(f), Plc::new());
+            for i in 0..b.len() {
+                node(&mut b, i).start(plc.t);
+            }
+            for s in &mut b.slaves {
+                s.device.set_manual(true);
+                s.device.manual_power(true);
+                assert!(!s.device.is_manual() && s.device.power == Power::Off, "{f:?}");
+                assert!(s.device.manual_move(10.0, 10.0, 10.0).is_err() && s.device.manual_jog(true, 10.0, 10.0).is_err());
+            }
+            assert!(b.start_path(Shape::Line { to: [10.0; 3] }, 10.0, 10.0, 0.0).is_err());
+            under_control(&mut b, &mut plc, &format!("{f:?}"));
+            // It gets the drive as soon as the PLC has gone, in both ways.
+            for lost in [false, true] {
+                for i in 0..b.len() {
+                    node(&mut b, i).start(plc.t);
+                }
+                if lost {
+                    plc.silence(&mut b, 0.5);
+                } else {
+                    b.slaves.iter_mut().for_each(|s| s.put(0x120, &[AL_SAFEOP, 0], plc.t));
+                }
+                for s in &mut b.slaves {
+                    s.device.set_manual(true);
+                    s.device.reset_fault();
+                    s.device.manual_power(true);
+                    assert!(s.device.is_manual() && s.device.power == Power::Enabled, "{f:?}, lost: {lost}");
+                }
+            }
+        }
+    }
+
+    /// Buttons pressed before the PLC has the slave belong to the past.
+    #[test]
+    fn old_button_presses_do_not_reach_the_plc() {
+        use crate::drive::Button;
+        use crate::group::Button as Cmd;
+        for f in FUNCTIONS {
+            for manual in [false, true] {
+                let (mut b, plc) = (open(f), Plc::new());
+                if b.pallet.is_none() {
+                    b.slaves.iter_mut().for_each(|s| s.device.set_manual(manual));
+                }
+                for s in &mut b.slaves {
+                    s.device.hold_button(Button::Power, true);
+                    s.device.hold_button(Button::JogPos, true);
+                    s.device.click_button(Button::Move);
+                }
+                if let Some(g) = &mut b.group {
+                    g.device.click_button(Cmd::Line);
+                }
+                if let Some(p) = &mut b.pallet {
+                    p.device.click(In::Start);
+                }
+                for i in 0..b.len() {
+                    if b.slaves.get(i).is_some() || i == b.slaves.len() {
+                        node(&mut b, i).start(plc.t);
+                        assert_eq!(node(&mut b, i).pressed(), 0, "{f:?}, manual {manual}: slave {i}");
+                    }
+                }
+            }
+        }
+    }
+
+    /// The panel can reach OP before its drives, so the run ends after it.
+    #[test]
+    fn a_run_that_the_plc_ended_is_no_error_afterwards() {
+        for f in [Function::Pair, Function::Robot, Function::Arm] {
+            for order in orders(open(f).len()) {
+                let (mut b, mut plc) = (open(f), Plc::new());
+                move_by_hand(&mut b, &mut plc);
+                for &i in &order {
+                    node(&mut b, i).start(plc.t);
+                }
+                plc.run(&mut b, 0.5);
+                for &i in &order {
+                    node(&mut b, i).put(0x120, &[AL_SAFEOP, 0], plc.t);
+                }
+                plc.silence(&mut b, 0.1);
+                let g = &b.group.as_ref().unwrap().device;
+                assert!(g.run.is_none() && g.outcome.is_none(), "{f:?} {order:?}: {:?}", g.outcome);
+            }
+        }
     }
 }

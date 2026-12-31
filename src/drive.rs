@@ -144,6 +144,8 @@ pub struct Drive {
     /// Homed since power-up, for the display.
     pub referenced: bool,
     manual: Option<Manual>,
+    /// The slave is in OP, so the drive belongs to the PLC.
+    op: bool,
     buttons: Buttons,
 }
 
@@ -215,9 +217,12 @@ impl Device for Drive {
 
     fn enter_op(&mut self) {
         self.set_manual(false); // the PLC takes over
+        self.op = true;
+        self.buttons = Buttons::default(); // pressed for a PLC that was not there
     }
 
     fn leave_op(&mut self) {
+        self.op = false;
         if self.manual.is_none() {
             self.switch_off();
         }
@@ -225,6 +230,7 @@ impl Device for Drive {
     }
 
     fn comm_lost(&mut self) {
+        self.op = false;
         if self.manual.is_none() && matches!(self.power, Power::SwitchedOn | Power::Enabled | Power::QuickStop) {
             self.set_fault(ERR_COMM);
         }
@@ -356,6 +362,7 @@ impl Drive {
             home_err: false,
             referenced: false,
             manual: None,
+            op: false,
             buttons: Buttons::default(),
         }
     }
@@ -603,8 +610,10 @@ impl Drive {
         self.manual.is_some()
     }
 
+    /// Does nothing in OP: the window may still show the drive as free when the
+    /// PLC has just taken it.
     pub fn set_manual(&mut self, on: bool) {
-        if on == self.manual.is_some() {
+        if on == self.manual.is_some() || on && self.op {
             return;
         }
         self.switch_off();

@@ -244,6 +244,7 @@ impl App {
         let (color, text): (_, String) = match (s.machine.crash, s.status.error) {
             (Some(_), _) => (CRITICAL, "Máy bị va chạm. Hãy bấm Dọn máy.".into()),
             _ if s.machine.faults.estop => (CRITICAL, "Đang dừng khẩn cấp".into()),
+            (None, crate::pallet::ERR_CRASH) => (CRITICAL, "Đã dọn máy".into()),
             (_, e) if e != 0 => (CRITICAL, format!("Lỗi {e}: {}", error_text(e))),
             _ if s.source == Source::Manual => (Color32::GRAY, "Chạy tay từng bộ phận ở phần tín hiệu ra và trục servo".into()),
             _ if s.status.running => (GOOD, "Đang chạy".into()),
@@ -297,6 +298,13 @@ impl App {
             }
             if s.source == Source::Auto && s.status.error != 0 && s.machine.crash.is_none() && !on {
                 ui.label(RichText::new("Bấm Xóa lỗi rồi bấm Chạy").small().color(c.ink2));
+            }
+            // Bags that got lost behind the program's back can only be taken out.
+            if !matches!(s.status.error, 0 | crate::pallet::ERR_CRASH) && s.machine.crash.is_none() && !on {
+                let b = egui::Button::new("Dọn máy");
+                if ui.add_sized([ui.available_width(), ROW], b).on_hover_text("Lấy hết bao và pallet ra khỏi máy, khi xóa lỗi rồi mà máy vẫn báo lỗi lại").clicked() {
+                    station.machine.clear();
+                }
             }
         });
     }

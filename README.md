@@ -13,7 +13,7 @@ Khi PLC đưa drive lên OP, trục tự chuyển về điều khiển bởi PLC
 
 ## Cài đặt
 
-1. Tải [`AxisSim-Setup-0.9.1.exe`](https://github.com/HoAnhTu-NoPro/Simulator/raw/main/bo-cai/AxisSim-Setup-0.9.1.exe) (thư mục `bo-cai` của kho này) rồi mở lên. Bộ cài không cần quyền admin, chép vào `%LOCALAPPDATA%\Programs\AxisSim`.
+1. Tải [`AxisSim-Setup-0.9.2.exe`](https://github.com/HoAnhTu-NoPro/Simulator/raw/main/bo-cai/AxisSim-Setup-0.9.2.exe) (thư mục `bo-cai` của kho này) rồi mở lên. Bộ cài không cần quyền admin, chép vào `%LOCALAPPDATA%\Programs\AxisSim`.
 2. Cập nhật: đóng AxisSim rồi chạy bộ cài bản mới. File cài đặt `axissim.json` được giữ nguyên.
 3. Muốn nối với CODESYS thì cần thêm [Npcap](https://npcap.com). Bộ cài sẽ nhắc nếu máy chưa có.
 
@@ -95,6 +95,7 @@ Dây chuyền xếp bao lên pallet: máy đóng bao, băng tải nghiêng, con 
 - **Công thức:** số lớp (1 đến 10), chiều cao bao, nhịp cấp bao, tốc độ băng và ba trục servo. Với công thức mặc định, mỗi pallet 6 lớp mất khoảng 2 phút.
 - **Giả lập sự cố:** hết bao, kẹt bao, mất khí nén, hỏng mắt thần, lỗi drive, đứt cáp trước từng trục hoặc từng module I/O.
 - **Va chạm:** nếu chương trình ra lệnh sai (mở cửa lớp khi chưa có pallet, nâng chồng bao vào cửa lớp, hạ tấm đẩy lên bao...) máy dừng và báo lý do. Bấm **Dọn máy**, **Xóa lỗi** rồi **Chạy** lại.
+- **Dọn máy:** nút này cũng hiện khi máy báo lỗi mà chưa va chạm. Dùng khi đã xóa lỗi mà máy vẫn báo lỗi lại, ví dụ mắt thần hỏng làm lọt một bao.
 - Kéo chuột trái để xoay hình, chuột phải để dời, lăn chuột để phóng to.
 
 ### Mạng EtherCAT
@@ -116,7 +117,8 @@ Nút **Bảng gán biến PLC** liệt kê từng kênh DI, DO với biến mẫ
 - `ST_VaoPallet`, `ST_RaPallet`, `ST_CongThucPallet`, `ST_TrangThaiPallet`, `GVL_Pallet`, `FB_Palletizer` (chu trình), `PLC_PALLET` (chạy ba trục), cùng `FB_TrucTay`, `ST_LenhTay`, `ST_TrangThaiTay`. Gọi `PLC_PALLET` trong EtherCAT_Task. Tên ba trục SoftMotion: `Truc_Xoay`, `Truc_Day`, `Truc_Nang`.
 - `codesys/tao-project/` có script tạo sẵn project: chạy trong CODESYS bằng **Tools > Scripting > Execute Script File**, `01_cai_esi.py` trước rồi `02_tao_palletizer.py`.
 - Khi máy dừng, các nút chạy tay trong cửa sổ điều khiển từng trục qua PLC.
-- Mã lỗi: 1 dừng khẩn cấp, 2 va chạm, 3 trục servo chưa sẵn sàng, 10 / 20 / 30 / 40 quá thời gian ở trạm xoay / xếp hàng / thả lớp / pallet.
+- Mã lỗi: 1 dừng khẩn cấp, 2 va chạm, 3 trục servo chưa sẵn sàng, 4 mất kết nối với một module I/O, 10 / 20 / 30 / 40 quá thời gian ở trạm xoay / xếp hàng / thả lớp / pallet.
+- Khi một module I/O mất kết nối, máy dừng với lỗi 4. Nối lại cáp, bấm **Xóa lỗi** để PLC đưa module về OP, rồi bấm **Chạy**. Nếu máy vẫn báo lỗi thì bấm **Dọn máy** trước.
 
 `FB_Palletizer` đã được so từng chu kỳ với chu trình trong AxisSim bằng một bộ dịch ST riêng, và project tạo bằng script build được 0 lỗi trên CODESYS 3.5 SP19 Patch 5. Trên CODESYS Control Win, máy đã xếp xong 3 pallet liên tiếp không có mã lỗi: pallet đầu 147 giây, các pallet sau khoảng 121 giây.
 

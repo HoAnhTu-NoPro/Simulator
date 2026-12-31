@@ -32,6 +32,8 @@ pub struct Station {
     plc: bool,
     /// A PLC runs a drive or an I/O module, even if this panel is not in OP.
     held: bool,
+    /// The machine crashed or was emptied while no PLC read this panel.
+    unseen: bool,
     /// Outputs as they act on the machine.
     out: Bits,
     /// Outputs of the remote modules, copied in before each run.
@@ -53,6 +55,7 @@ impl Station {
             auto_mode: true,
             plc: false,
             held: false,
+            unseen: false,
             out: Bits::default(),
             remote: Bits::default(),
             goals: [None; 3],
@@ -81,7 +84,7 @@ impl Station {
         }
     }
 
-    /// Tells the station whether a PLC runs any other slave of the machine. The slaves
+    /// Tells the station whether a PLC runs any slave of the machine. The slaves
     /// reach OP one after the other, and the built-in program must not take back the
     /// drives that are already there.
     pub fn hold(&mut self, held: bool) {
@@ -172,6 +175,7 @@ impl Station {
                 *a = d.pos - d.offset;
             }
             self.machine.step(CYCLE, self.out, axes, &self.recipe);
+            self.unseen |= !self.plc && !self.machine.inputs().input(In::MachineOk);
         }
     }
 
@@ -238,6 +242,10 @@ impl Device for Station {
     fn enter_op(&mut self) {
         self.forget_plc();
         self.plc = true;
+        // The counts of a program that went on through a cable break are void now.
+        if std::mem::take(&mut self.unseen) {
+            self.machine.tell_emptied();
+        }
     }
     fn leave_op(&mut self) {
         self.forget_plc();
@@ -246,5 +254,40 @@ impl Device for Station {
     }
     fn comm_lost(&mut self) {
         self.leave_op();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The cable breaks before the panel, the machine crashes and is emptied, and
+    /// the PLC, whose program still has its old counts, comes back.
+    #[test]
+    fn a_plc_learns_that_the_machine_was_emptied_behind_its_back() {
+        for emptied in [true, false] {
+            let mut s = Station::new(Recipe::default());
+            let mut t = 0.0;
+            let mut run = |s: &mut Station| {
+                t += 0.2;
+                s.run(vec![], t);
+                s.machine.inputs().input(In::MachineOk)
+            };
+            s.enter_op();
+            assert!(run(&mut s));
+            s.comm_lost();
+            if emptied {
+                s.machine.crash = Some(Crash::StackHitsPlate);
+                run(&mut s);
+                s.machine.clear();
+            }
+            assert!(run(&mut s));
+            s.enter_op();
+            assert_eq!(s.inputs().input(In::MachineOk), !emptied);
+            assert!(run(&mut s));
+            s.comm_lost();
+            s.enter_op();
+            assert!(s.inputs().input(In::MachineOk), "told once only");
+        }
     }
 }

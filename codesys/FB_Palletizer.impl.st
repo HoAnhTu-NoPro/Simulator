@@ -67,6 +67,10 @@ ELSIF stVao.bStart AND NOT bChay THEN
     fTgPal := 0;
     fTgCap := 0;
 END_IF
+IF bChay AND NOT bIoOk THEN
+    bChay := FALSE;                 (* cảm biến của module mất kết nối đứng yên ở giá trị cũ *)
+    nLoi := 4;
+END_IF
 IF bChay AND NOT (bSanSang[1] AND bSanSang[2] AND bSanSang[3]) THEN
     bChay := FALSE;
     nLoi := 3;
@@ -118,20 +122,21 @@ IF bChay THEN
         0:  (* chờ bao tới kẹp *)
             fTgXoay := 0;
             fDich[1] := 0;
-            IF stVao.bBagTurn THEN
-                IF bBaoXoay THEN
-                    nXoay := 10;
-                ELSE
-                    nXoay := 40;
-                END_IF
-            ELSIF stVao.bBagRowIn THEN
-                (* Bao đã lọt qua kẹp mà mắt thần không thấy; bao không cần xoay thì đi tiếp được *)
+            IF stVao.bBagRowIn THEN
+                (* Bao đã lọt qua kẹp mà mắt thần không thấy; bao không cần xoay thì đi tiếp được,
+                   nhưng phải chờ băng xếp hàng nhận *)
                 IF NOT bBaoXoay THEN
-                    nXoay := 50;
+                    nXoay := 40;
                 END_IF
                 bChay := FALSE;
                 IF nLoi = 0 THEN
                     nLoi := 10;
+                END_IF
+            ELSIF stVao.bBagTurn THEN
+                IF bBaoXoay THEN
+                    nXoay := 10;
+                ELSE
+                    nXoay := 40;
                 END_IF
             END_IF
         10: (* đóng kẹp *)
@@ -151,9 +156,17 @@ IF bChay THEN
                 fTgXoay := 0;
             END_IF
             IF nYen[1] >= CHU_KY_YEN AND ABS(fViTri[1] - 90) < SAI_SO THEN
-                bKep := FALSE;
-                nXoay := 30;
-                fTgXoay := 0;
+                IF stVao.bBagTurn THEN
+                    (* Bao đã xoay thì không che mắt thần nữa: kẹp đã kẹp hụt *)
+                    bChay := FALSE;
+                    IF nLoi = 0 THEN
+                        nLoi := 10;
+                    END_IF
+                ELSE
+                    bKep := FALSE;
+                    nXoay := 30;
+                    fTgXoay := 0;
+                END_IF
             END_IF
         30: (* mở kẹp *)
             IF stVao.bClampOpen THEN

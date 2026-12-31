@@ -506,6 +506,11 @@ impl Machine {
         };
     }
 
+    /// Reports the machine as emptied, for a program that did not see it happen.
+    pub fn tell_emptied(&mut self) {
+        self.emptied_t = EMPTIED;
+    }
+
     /// Takes the pallet at the end of the outfeed away, for use without the forklift.
     pub fn take_pallet(&mut self) {
         if let Some(i) = self.pallets.iter().position(|p| p.x >= OUTFEED_END - 5.0) {
